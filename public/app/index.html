@@ -828,6 +828,7 @@ async function start(){
  if(!err){try{applyStats()}catch(e){console.error(e);err=e}}
  if(err){
   const s=err.status,b=err.body||{};
+  if(s===403&&b.error==='closed')return showState(`<p>Статистика скоро відкриється.</p>${Number.isSafeInteger(b.id)?`<p class="muted num">Ваш ID: ${b.id}</p>`:''}`);
   if(s===403&&b.error==='not_member')return showState(`<p>Статистика доступна лише учасникам групи${b.chat?` «${esc(b.chat)}»`:''}.</p>`);
   if(s===401)return showState('<p>Не вдалося перевірити вхід.</p><p class="muted">Закрийте застосунок і відкрийте знову.</p>');
   if(s===503)return showState('<p>Статистику ще налаштовують.</p><p class="muted">Спробуйте трохи пізніше.</p>');

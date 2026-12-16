@@ -8,3 +8,5 @@ BOT_TOKEN=123456:local-test-token
 GROUP_ID=-1001000000001
 TELEGRAM_API=http://127.0.0.1:8790
 STATS_CACHE_MS=0
+# Локально Mini App відкривають усі учасники (у wrangler.jsonc може бути "admins").
+APP_ACCESS=members
