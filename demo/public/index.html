@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="uk" data-theme="light">
 <head>
+<link rel="preload" as="image" href="sprites/whip.webp" type="image/webp">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Вершки — статистика</title>
@@ -76,10 +77,21 @@ p{margin:0}
 .ava{width:50px;height:50px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff8ec,#e9cfa6);color:#6b3a1d;font-weight:800;font-size:20px;display:flex;align-items:center;justify-content:center;flex:none;box-shadow:inset 0 -3px 0 rgba(120,70,30,.14)}
 .chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;background:var(--accent-soft);color:var(--accent-strong);margin-left:6px;animation:pop .6s cubic-bezier(.2,1.5,.4,1) .4s both}
 .medal{flex:none;display:flex}
-.medal svg{animation:pop .7s cubic-bezier(.2,1.5,.4,1) .25s both}
-.cherry{transform-box:fill-box;transform-origin:50% 100%;animation:wobble 3.2s ease-in-out 1.2s infinite}
+.medal>.spr{animation:pop .7s cubic-bezier(.2,1.5,.4,1) .25s both,jiggle 3.6s steps(24,jump-none) 1.2s infinite}
+/* Спрайтові анімації: кадри стоять в одну смужку, --n — їх кількість. Картинки малює npm run sprites. */
+.spr{display:inline-block;flex:none;position:relative;background-repeat:no-repeat;background-position:0 0;background-size:calc(var(--n) * 100%) 100%}
+.s-cream{--n:24;background-image:url(sprites/cream.webp)}
+.s-cherry{--n:24;background-image:url(sprites/cherry.webp)}
+.s-whip{--n:36;background-image:url(sprites/whip.webp)}
+.s-berry{--n:16;background-image:url(sprites/berry.webp)}
+.s-sprinkle{--n:12;background-image:url(sprites/sprinkles.webp);background-size:1200% 500%}
+.s-sparkle{--n:12;background-image:url(sprites/sparkle.webp)}
+.play{animation:frames var(--dur,1.2s) steps(var(--n),jump-none) var(--dl,0s) infinite}
+.jig{animation:jiggle var(--dur,3.6s) steps(var(--n),jump-none) var(--dl,0s) infinite}
+@keyframes frames{to{background-position-x:100%}}
+@keyframes jiggle{0%{background-position-x:0%}42%{background-position-x:100%}42.01%,100%{background-position-x:0%}}
+.dl b{position:absolute;left:0;right:0;bottom:12%;text-align:center;font-weight:800;color:#6b4426;font-family:system-ui,sans-serif;line-height:1;text-shadow:0 1px 0 rgba(255,255,255,.75)}
 @keyframes pop{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:none}}
-@keyframes wobble{0%,100%{transform:rotate(0)}8%{transform:rotate(-14deg)}16%{transform:rotate(10deg)}24%{transform:rotate(-5deg)}32%{transform:rotate(0)}}
 .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
 .kpi{background:var(--card);border:0.5px solid var(--border);border-radius:18px;padding:11px 12px;box-shadow:var(--shadow)}
 .kpi .l{font-size:12px;color:var(--muted)}
@@ -107,11 +119,11 @@ p{margin:0}
 .edge{position:relative;height:16px}
 .edge svg{display:block;width:100%;height:16px}
 .edge svg path{fill:var(--layer)}
-.tag{position:absolute;right:12px;top:-2px;font-size:11px;font-weight:800;padding:2px 9px;border-radius:999px;background:var(--cream);color:var(--cream-ink);box-shadow:0 1px 3px var(--cream-shadow)}
+.tag{position:absolute;right:12px;top:-2px;display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:800;padding:2px 9px;border-radius:999px;background:var(--cream);color:var(--cream-ink);box-shadow:0 1px 3px var(--cream-shadow)}
 .rest{padding:0 8px}
 .prow{display:flex;align-items:center;gap:10px;padding:7px 6px;border-radius:14px}
 .prow.me{background:var(--accent-soft)}
-.prow .rk{width:28px;display:flex;justify-content:center;flex:none;color:var(--muted)}
+.prow .rk{width:34px;display:flex;justify-content:center;flex:none;color:var(--muted)}
 .prow .nm{display:flex;justify-content:space-between;gap:8px}
 .prow .nm span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .trow{display:flex;align-items:flex-start;gap:10px;padding:6px 0}
@@ -133,11 +145,7 @@ p{margin:0}
 .ok{color:var(--ok)}
 .state{text-align:center;padding:56px 16px;font-size:15px}
 .state p+p{margin-top:8px}
-.cup{display:block;margin:0 auto 14px}
-.cup .fill{animation:fill-up 2.2s ease-in-out infinite alternate}
-.cup .wave{animation:wave-x 1.3s linear infinite}
-@keyframes fill-up{from{transform:translateY(14px)}to{transform:translateY(-6px)}}
-@keyframes wave-x{to{transform:translateX(-32px)}}
+.cup{display:block;margin:0 auto 4px}
 
 /* ---------- Пояснення знизу ---------- */
 .overlay{position:fixed;inset:0;background:rgba(25,12,5,.5);display:flex;align-items:flex-end;z-index:30;opacity:0;pointer-events:none;transition:opacity .25s}
@@ -163,7 +171,8 @@ p{margin:0}
 @keyframes fill-bar{to{transform:scaleX(1)}}
 .story-top{display:flex;align-items:center;justify-content:space-between;margin-top:8px;font-size:15px;font-weight:800}
 .story-x{background:rgba(58,38,24,.1);color:#3a2618;border:none;width:32px;height:32px;border-radius:50%;cursor:pointer}
-.bubbles span{position:absolute;border-radius:50%;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.45),rgba(255,255,255,.06) 70%);animation:float var(--t) ease-in-out infinite alternate;pointer-events:none}
+.bubbles .fl{position:absolute;animation:float var(--t) ease-in-out infinite alternate;pointer-events:none}
+.bubbles .fl i{display:block}
 @keyframes float{from{transform:translate(0,0)}to{transform:translate(var(--x),-70px)}}
 .story-body{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;justify-content:center;gap:8px;padding:40px 26px 0}
 .story-body>*{animation:rise .6s cubic-bezier(.2,.8,.2,1) both}
@@ -177,6 +186,8 @@ p{margin:0}
 @media (prefers-reduced-motion:reduce){
  *,*::before,*::after{animation:none!important;transition:none!important}
  .sbars i.cur b{transform:none}
+ .s-whip{background-position-x:100%}
+ .s-sparkle{background-position-x:54.5%}
 }
 </style>
 </head>
@@ -191,12 +202,7 @@ p{margin:0}
 <div class="app">
   <main class="main">
     <div class="state" id="state">
-      <svg class="cup" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
-        <defs><clipPath id="cupClip"><path d="M14 18h36l-4 33a6 6 0 0 1-6 5H24a6 6 0 0 1-6-5z"/></clipPath></defs>
-        <g clip-path="url(#cupClip)"><g class="fill"><path class="wave" d="M0 34q8-5 16 0t16 0 16 0 16 0 16 0 16 0V64H0z" fill="var(--accent)"/></g></g>
-        <path d="M14 18h36l-4 33a6 6 0 0 1-6 5H24a6 6 0 0 1-6-5z" fill="none" stroke="var(--muted)" stroke-width="2.5" stroke-linejoin="round"/>
-        <path d="M50 26h3a5 5 0 0 1 0 10h-4" fill="none" stroke="var(--muted)" stroke-width="2.5" stroke-linecap="round"/>
-      </svg>
+      <span class="spr s-whip play cup" style="width:136px;height:136px;--dur:2.8s" aria-hidden="true"></span>
       <p class="muted">Збиваємо вершки…</p>
     </div>
 
@@ -211,7 +217,7 @@ p{margin:0}
         <div class="ava display" id="ava"></div>
         <div style="flex:1;min-width:0">
           <p style="font-size:16px;font-weight:700"><span id="meName"></span> <span class="muted" style="font-weight:400">· ви</span></p>
-          <p class="muted" style="font-size:13px"><span id="rank"></span><span id="cream" class="chip hidden">у вершках</span></p>
+          <p class="muted" style="font-size:13px"><span id="rank"></span><span id="cream" class="chip hidden"><i class="spr s-sparkle play" style="width:14px;height:14px;--dur:1.6s"></i>у вершках</span></p>
         </div>
         <span class="medal" id="medal"></span>
       </div>
@@ -358,10 +364,9 @@ function drips(svg){
 }
 let resizeT;addEventListener('resize',()=>{clearTimeout(resizeT);resizeT=setTimeout(()=>{drips($('drips'));if(!$('story').classList.contains('hidden'))drips($('storyDrips'));placeLine()},150)});
 
-/** Шапочка вершків з номером місця; у першого — вишенька. */
+/** Шапка вершків зі спрайта з номером місця; у першого — з вишнею. Кожна гойдається у свій момент. */
 function dollop(rank,size,label=true){
- const cherry=rank===1?`<g class="cherry"><path d="M19.5 6.5Q21 1.5 25.5 1" stroke="#4f7d2c" stroke-width="1.4" fill="none" stroke-linecap="round"/><circle cx="18.5" cy="8" r="3.6" fill="#d12d47"/><circle cx="17.3" cy="6.9" r="1" fill="#fff" opacity=".7"/></g>`:'';
- return `<svg width="${size}" height="${size}" viewBox="0 -1 32 33" role="img" aria-label="${rank} місце"><path d="M5 29C3 29 2 27 3.5 25.5 2 24 3 21 6 21 5 18 8 15.5 11 16.5 11.5 13 15 11.5 17.5 13 19 10.5 23 11 23.5 14.5 26.5 14.5 28 17.5 26.5 20 29 20.5 30 23.5 28 25.5 29.5 27 28.5 29 26.5 29Z" fill="var(--dollop)" stroke="var(--dollop-line)" stroke-width="1.2"/>${label?`<text x="16" y="27" text-anchor="middle" font-size="9.5" font-weight="800" fill="#3a2618" font-family="system-ui,sans-serif">${rank}</text>`:''}${cherry}</svg>`}
+ return `<span class="spr dl jig ${rank===1?'s-cherry':'s-cream'}" style="width:${size}px;height:${size}px;--dl:-${(Math.random()*3.6).toFixed(2)}s" role="img" aria-label="${rank} місце">${label?`<b style="font-size:${Math.max(8,Math.round(size*0.26))}px">${rank}</b>`:''}</span>`}
 
 // ---------- Числа, смужки, появи ----------
 function count(el,to,f=v=>fmt(Math.round(v))){
@@ -412,7 +417,7 @@ function render(){
  dlt('d1',md[0]);dlt('d2',md[1]);dlt('d3',md[2]);
  $('rank').textContent=m?`${m.rank} місце з ${m.of}`:'Немає повідомлень за цей період';
  $('cream').classList.toggle('hidden',!(m&&m.rank<=creamCount(m.of)));
- $('medal').innerHTML=m&&m.rank<=3?dollop(m.rank,42):'';
+ $('medal').innerHTML=m&&m.rank<=3?dollop(m.rank,54):'';
  const zero=P.labels.map(()=>0);
  setChart(charts.c1,P.labels,m?m.series[metric.me==='msgs'?0:1]:zero,metric.me);
  $('r1').innerHTML=bars(m?m.reactions:[],'var(--rea)');grow($('r1'));
@@ -431,9 +436,9 @@ function renderBoard(g){
  if(!g.rating.length){$('board').innerHTML='<div class="card"><p class="empty">Поки немає</p></div>';return}
  const k=Math.min(g.rating.length,creamCount(g.members)),bm=Math.max(1,g.rating[0][2]);
  const row=([id,n,r],i)=>{const me=id===DATA.user.id,top=i<k;
-  return `<div class="prow${me?' me':''}"><span class="rk num">${i<3?dollop(i+1,28):i+1}</span><div style="flex:1;min-width:0"><div class="nm"><span style="${me?'font-weight:700':''}">${esc(n)}${me?' · ви':''}</span><span class="num" style="font-weight:700">${fmt(r)}</span></div><div class="bar" style="margin-top:6px"><i data-w="${r/bm*100}" style="background:${me?'var(--accent)':top?'var(--accent-mid)':'var(--other)'}"></i></div></div></div>`};
+  return `<div class="prow${me?' me':''}"><span class="rk num">${i<3?dollop(i+1,34):i+1}</span><div style="flex:1;min-width:0"><div class="nm"><span style="${me?'font-weight:700':''}">${esc(n)}${me?' · ви':''}</span><span class="num" style="font-weight:700">${fmt(r)}</span></div><div class="bar" style="margin-top:6px"><i data-w="${r/bm*100}" style="background:${me?'var(--accent)':top?'var(--accent-mid)':'var(--other)'}"></i></div></div></div>`};
  const rows=g.rating.map(row);
- $('board').innerHTML=`<div class="board"><div class="layer">${rows.slice(0,k).join('')}</div><div class="edge"><svg viewBox="0 0 400 16" preserveAspectRatio="none" aria-hidden="true"><path d="M0,0H400V5C370,15 340,3 300,9S230,15 190,8 120,2 85,9 30,14 0,7Z"/></svg><span class="tag">вершки</span></div><div class="rest">${rows.slice(k).join('')}</div></div>`;
+ $('board').innerHTML=`<div class="board"><div class="layer">${rows.slice(0,k).join('')}</div><div class="edge"><svg viewBox="0 0 400 16" preserveAspectRatio="none" aria-hidden="true"><path d="M0,0H400V5C370,15 340,3 300,9S230,15 190,8 120,2 85,9 30,14 0,7Z"/></svg><span class="tag"><i class="spr s-sparkle play" style="width:12px;height:12px;--dur:1.8s;--dl:-.6s"></i>вершки</span></div><div class="rest">${rows.slice(k).join('')}</div></div>`;
  grow($('board'));
 }
 
@@ -459,16 +464,18 @@ function buildWrap(w){
  s.push({lbl:'Ваше місце',big:w.rank,sub:`з ${w.of} ${plural(w.of,'учасника','учасників','учасників')} за реакціями`,num:true,rank:w.rank});
  return s.map((x,i)=>({...x,...SLIDES[i%SLIDES.length]}));
 }
-const BUBBLES=[[6,16,48],[74,20,78],[44,33,26],[84,52,40],[4,66,64],[56,72,30],[80,86,56],[28,90,36]];
-function bubbles(){$('bubbles').innerHTML=BUBBLES.map(([l,t,s],i)=>
- `<span style="width:${s}px;height:${s}px;left:${l}%;top:${t}%;--t:${7+(i%4)*2.5}s;--x:${(i%2?1:-1)*(10+i*3)}px;animation-delay:-${i*1.7}s"></span>`).join('')}
+// Частинки в сторіс: [left %, top %, розмір, вид]; spr0…spr4 — посипка різних кольорів.
+const PARTS=[[7,13,46,'berry'],[78,17,32,'spr0'],[47,29,28,'sparkle'],[85,47,48,'berry'],[4,61,32,'spr1'],[60,70,26,'spr2'],[79,84,36,'sparkle'],[22,88,32,'spr3'],[30,21,24,'spr4'],[66,39,22,'sparkle']];
+function bubbles(){$('bubbles').innerHTML=PARTS.map(([l,t,s,k],i)=>{
+ const row=k.startsWith('spr')?Number(k[3]):-1,cls=row>=0?'s-sprinkle':'s-'+k,dur=k==='berry'?2.4:k==='sparkle'?1.3+(i%3)*.4:1.8;
+ return `<span class="fl" style="left:${l}%;top:${t}%;--t:${7+(i%4)*2.5}s;--x:${(i%2?1:-1)*(10+i*3)}px;animation-delay:-${i*1.7}s"><i class="spr play ${cls}" style="width:${s}px;height:${s}px;--dur:${dur}s;--dl:-${(i*.37).toFixed(2)}s${row>=0?`;background-position-y:${row*25}%`:''}"></i></span>`}).join('')}
 function story(i){si=i;const w=WRAP[i],st=$('story');st.style.setProperty('--sbg',w.bg);st.style.setProperty('--fg',w.fg);st.classList.remove('paused');
  $('sBars').innerHTML=WRAP.map((_,j)=>`<i class="${j<i?'done':j===i?'cur':''}"><b></b></i>`).join('');
  const big=w.num?'0':esc(w.big);
  // Довгі слова (назва місяця) зменшуємо так, щоб вони вміщалися в один рядок.
  const len=w.num?String(fmt(w.big)).length:[...String(w.big)].length;
  const fs=Math.max(40,Math.min(76,Math.floor((st.clientWidth-56)/(len*0.66))));
- $('storyBody').innerHTML=`<p class="lbl">${esc(w.lbl)}</p><p class="big" style="font-size:${fs}px">${w.rank&&w.rank<=3?`<span style="display:inline-flex;align-items:center;gap:14px"><span id="sNum">${big}</span>${dollop(w.rank,76,false)}</span>`:`<span id="sNum">${big}</span>`}</p><p class="sub">${esc(w.sub)}</p>`;
+ $('storyBody').innerHTML=`<p class="lbl">${esc(w.lbl)}</p><p class="big" style="font-size:${fs}px">${w.rank&&w.rank<=3?`<span style="display:inline-flex;align-items:center;gap:14px"><span id="sNum">${big}</span>${dollop(w.rank,112,false)}</span>`:`<span id="sNum">${big}</span>`}</p><p class="sub">${esc(w.sub)}</p>`;
  if(w.num){const el=$('sNum');el.dataset.v=0;setTimeout(()=>count(el,Number(w.big)),RM?0:180)}
  $('storyFoot').classList.toggle('hidden',i!==WRAP.length-1);
  const b=$('sBars').querySelector('i.cur b');if(b&&i<WRAP.length-1)b.addEventListener('animationend',()=>{if(si===i&&!$('story').classList.contains('hidden'))story(i+1)},{once:true});
@@ -484,7 +491,10 @@ $('storyX').onclick=closeStory;$('storyDone').onclick=closeStory;
 $('wrapBtn').onclick=()=>{haptic();openStory(0)};
 
 /** Картинка 1080×1920 для сторіс: шоколадний фон, кремова шапка з краплями, усі картки року. */
-function storyImage(){
+/** Велика шапка з вишнею для картинки в сторіс; вантажиться заздалегідь. */
+const HERO=new Image();HERO.src='sprites/hero.webp';
+async function storyImage(){
+ try{await HERO.decode()}catch(e){}
  const W=1080,H=1920,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
  const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#5a3420');g.addColorStop(1,'#1f110a');x.fillStyle=g;x.fillRect(0,0,W,H);
  for(const [bx,by,br,a] of [[900,620,230,.06],[150,1330,300,.05],[930,1700,170,.07]]){x.beginPath();x.arc(bx,by,br,0,Math.PI*2);x.fillStyle=`rgba(255,240,220,${a})`;x.fill()}
@@ -492,6 +502,7 @@ function storyImage(){
  for(const [fx,w,L] of [[.06,40,70],[.18,56,150],[.31,34,60],[.44,48,120],[.57,38,70],[.7,58,190],[.83,34,64],[.95,44,110]]){
   const cx=fx*W,r=w/2,f=22;x.beginPath();x.moveTo(cx-r-f,top);x.bezierCurveTo(cx-r,top,cx-r,top+f*.6,cx-r,top+f*1.6);x.lineTo(cx-r,top+L-r);
   x.arc(cx,top+L-r,r,Math.PI,0,true);x.lineTo(cx+r,top+f*1.6);x.bezierCurveTo(cx+r,top+f*.6,cx+r,top,cx+r+f,top);x.closePath();x.fill()}
+ if(HERO.naturalWidth)x.drawImage(HERO,W-292,6,282,282);
  const font='ui-rounded,"SF Pro Rounded","Segoe UI",Roboto,sans-serif';
  x.fillStyle='#3a2618';x.font=`800 66px ${font}`;x.fillText(`Мій ${DATA.wrap.year} у Вершках`,90,150);
  x.globalAlpha=.6;x.font=`600 36px ${font}`;x.fillText('Вершки суспільства · 13%',90,208);x.globalAlpha=1;
@@ -579,7 +590,7 @@ async function reload(){
  DATA=await res.json();
  $('meName').textContent=DATA.user.name;$('ava').textContent=(DATA.user.name.trim()[0]||'?').toUpperCase();
  if(DATA.wrap){WRAP=buildWrap(DATA.wrap);$('wrapLabel').textContent=`Ваш ${DATA.wrap.year} у Вершках`;$('storyTitle').textContent=`Вершки ${DATA.wrap.year}`;
-  $('wrapIcon').innerHTML=dollop(1,34);
+  $('wrapIcon').innerHTML=dollop(1,40,false);
   $('shareBtn').classList.toggle('hidden',DEMO||!(tg&&tg.shareToStory&&tg.isVersionAtLeast&&tg.isVersionAtLeast('7.8')))}
  $('wrapBtn').classList.toggle('hidden',!DATA.wrap);
  render();

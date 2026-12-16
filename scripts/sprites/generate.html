@@ -1,0 +1,442 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Генератор спрайтів «Вершки»</title>
+<!--
+  Малює спрайтові анімації Mini App: тривимірні сцени (вершки, вишня, чашка, посипка) рахуються
+  трасуванням променів по полях відстаней, іскра — звичайним canvas. Кадри складаються в одну смужку
+  і зберігаються у WebP з прозорістю. Запускає scripts/build-sprites.mjs: ?only=<назва> малює один спрайт
+  і кладе data:-URL у #out.
+-->
+<body>
+<textarea id="out"></textarea>
+<pre id="meta"></pre>
+<script>
+const {sin, cos, sqrt, atan2, PI, abs, min, max, exp, pow, floor, hypot} = Math;
+const TAU = 2 * PI;
+const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+const mix = (a, b, t) => a + (b - a) * t;
+const smoothstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const smin = (a, b, k) => { const h = clamp(0.5 + 0.5 * (b - a) / k, 0, 1); return mix(b, a, h) - k * h * (1 - h); };
+const smax = (a, b, k) => -smin(-a, -b, k);
+const norm3 = (x, y, z) => { const l = hypot(x, y, z); return [x / l, y / l, z / l]; };
+const easeOut = (t) => 1 - pow(1 - clamp(t, 0, 1), 3);
+
+// Світло: тепле головне зліва згори, м'яке заповнювальне справа, небо.
+const L1 = norm3(-0.55, 0.8, 0.62);
+const L2 = norm3(0.85, 0.15, 0.5);
+
+// Матеріали: колір (лінійний), сила й різкість відблиску, «обгортання» світла, підповерхневий відтінок у тінях.
+const MATS = {
+  1: { alb: [0.98, 0.9, 0.76], spec: 0.32, gloss: 34, wrap: 0.45, sss: [0.55, 0.28, 0.09] }, // вершки
+  2: { alb: [0.5, 0.012, 0.03], spec: 1.4, gloss: 90, wrap: 0.1, sss: [0.25, 0.0, 0.01] }, // вишня
+  3: { alb: [0.16, 0.24, 0.05], spec: 0.25, gloss: 20, wrap: 0.2, sss: [0.05, 0.08, 0.0] }, // хвостик
+  4: { alb: [0.5, 0.17, 0.045], spec: 0.9, gloss: 70, wrap: 0.15, sss: [0.2, 0.05, 0.0] }, // карамельна глазур
+  5: { alb: [0.045, 0.018, 0.008], spec: 0.9, gloss: 120, wrap: 0.0, sss: [0, 0, 0] }, // кава
+  6: { alb: [0.92, 0.86, 0.76], spec: 0.55, gloss: 60, wrap: 0.25, sss: [0.2, 0.1, 0.04] }, // порцеляна
+};
+let M = 1; // матеріал найближчої поверхні; задає map()
+
+// ---------- Фігури ----------
+/** Спіраль вершків з «зірчастої» насадки: ярус за ярусом, кожен трохи вужчий. */
+function swirl(x, y, z, S) {
+  if (S.turns <= 0) return 1e9;
+  const c = cos(S.rot), s = sin(S.rot);
+  const rx = x * c + z * s, rz = -x * s + z * c;
+  const r = sqrt(rx * rx + rz * rz);
+  const a = atan2(rz, rx) / TAU;
+  const k0 = floor((y - S.y0) / S.h - a);
+  let best = 1e9;
+  for (let k = k0 - 1; k <= k0 + 1; k++) {
+    const w = a + k;
+    if (w < 0 || w > S.turns) continue;
+    const u = w / S.total;
+    const yc = S.y0 + w * S.h;
+    const Rc = S.R0 * (1 - 0.86 * u);
+    // Насадка починає тонко, тож перший ярус плавно виростає.
+    const rt = mix(S.rt0, S.rt1, u) * mix(0.25, 1, smoothstep(0, 0.4, w));
+    const dx = r - Rc, dy = y - yc;
+    const phi = atan2(dy, dx);
+    const d = sqrt(dx * dx + dy * dy) - rt * (1 + S.ridge * cos(7 * phi + w * TAU * 0.5));
+    best = k === k0 - 1 ? d : smin(best, d, 0.025);
+  }
+  // Заокруглений кінець там, де насадка зараз.
+  const ue = S.turns / S.total;
+  const Re = S.R0 * (1 - 0.86 * ue), the = S.turns * TAU;
+  const ex = Re * cos(the), ez = Re * sin(the), ey = S.y0 + S.turns * S.h;
+  const er = mix(S.rt0, S.rt1, ue) * min(1, S.turns / 0.2);
+  best = min(best, hypot(rx - ex, y - ey, rz - ez) - er);
+  // Початок спіралі: заокруглення, а в готової шапки ще й суцільне нижнє кільце.
+  best = min(best, hypot(rx - S.R0, y - S.y0, rz) - S.rt0 * 0.25);
+  if (S.ring) {
+    const qx = r - S.R0 * 0.99, qy = y - S.y0 + 0.01;
+    best = smin(best, hypot(qx, qy) - S.rt0 * (1 + S.ridge * cos(7 * atan2(qy, qx))), 0.04);
+  }
+  return best;
+}
+
+/** Конус із заокругленими кінцями: основа на y=0 радіусом r1, верх на y=h радіусом r2. */
+function roundCone(x, y, z, r1, r2, h) {
+  const qx = sqrt(x * x + z * z), qy = y;
+  const b = (r1 - r2) / h, a = sqrt(1 - b * b);
+  const k = -qx * b + qy * a;
+  if (k < 0) return sqrt(qx * qx + qy * qy) - r1;
+  if (k > a * h) return sqrt(qx * qx + (qy - h) * (qy - h)) - r2;
+  return qx * a + qy * b - r1;
+}
+
+function segment(x, y, z, ax, ay, az, bx, by, bz, r) {
+  const px = x - ax, py = y - ay, pz = z - az, vx = bx - ax, vy = by - ay, vz = bz - az;
+  const t = clamp((px * vx + py * vy + pz * vz) / (vx * vx + vy * vy + vz * vz), 0, 1);
+  return hypot(px - vx * t, py - vy * t, pz - vz * t) - r;
+}
+
+/** Вишня з ямкою зверху і вигнутим хвостиком; ставить M = 2 або 3. */
+function cherry(x, y, z, cx, cy, cz, rc, lean) {
+  let d = hypot(x - cx, (y - cy) * 1.06, z - cz) - rc;
+  d = smax(d, -(hypot(x - cx, y - cy - rc * 1.08, z - cz) - rc * 0.32), 0.04 * rc / 0.17);
+  // Хвостик: квадратична крива з ямки вгору і вбік.
+  const ax = cx, ay = cy + rc * 0.78, az = cz;
+  const bx = cx + 0.02 * lean, by = cy + rc * 1.9, bz = cz;
+  const ex = cx + 0.2 * lean * rc / 0.17, ey = cy + rc * 2.35, ez = cz - 0.03;
+  let st = 1e9, px = ax, py = ay, pz = az;
+  for (let i = 1; i <= 6; i++) {
+    const t = i / 6, u = 1 - t;
+    const qx = u * u * ax + 2 * u * t * bx + t * t * ex, qy = u * u * ay + 2 * u * t * by + t * t * ey, qz = u * u * az + 2 * u * t * bz + t * t * ez;
+    st = min(st, segment(x, y, z, px, py, pz, qx, qy, qz, rc * 0.1 * (1 - 0.35 * t)));
+    px = qx; py = qy; pz = qz;
+  }
+  if (st < d) { M = 3; return st; }
+  M = 2;
+  return d;
+}
+
+// ---------- Сцени ----------
+/** Шапка вершків (і з вишнею); t від 0 до 1 — пружне погойдування, що починається й закінчується в спокої. */
+function dollopScene(t, withCherry) {
+  const env = sin(PI * t);
+  const osc = sin(TAU * 2 * t);
+  const sy = 1 + 0.085 * env * osc, sx = 1 / sqrt(sy);
+  const shear = 0.12 * env * sin(TAU * 2 * t - 1.1);
+  const H = 1.2;
+  const S = { y0: 0.19, h: 0.235, turns: 3.05, total: 3.05, R0: 0.56, rt0: 0.2, rt1: 0.095, ridge: 0.14, rot: 0.9, ring: true };
+  const top = S.y0 + S.turns * S.h;
+  const tipY = top - 0.1;
+  const cherryY = top + 0.2;
+  const glintA = mix(-1.3, 1.3, t), glintK = pow(sin(PI * t), 2);
+  return {
+    bound: [0, 0.75, 0, 1.25],
+    ground: 0,
+    glint: glintK > 0.01 ? { dir: norm3(sin(glintA), 0.55, cos(glintA) * 0.9), k: glintK } : null,
+    map(X, Y, Z) {
+      const y = Y / sy, q = y / H;
+      const x = (X - shear * q * q) / sx, z = Z / sx;
+      let d = swirl(x, y, z, S);
+      d = smin(d, roundCone(x, y - 0.3, z, 0.3, 0.05, top - 0.42), 0.06);
+      // Верхівка з легким загином і рубчиками.
+      const ty = y - tipY;
+      const tx = x - 0.16 * clamp(ty / 0.26, 0, 1) ** 2;
+      const tip = roundCone(tx, ty, z, 0.135, 0.022, 0.26) + 0.008 * cos(7 * atan2(z, tx) + ty * 14);
+      d = smin(d, tip, 0.05);
+      M = 1;
+      if (withCherry) {
+        const m = M;
+        const dc = cherry(x, y, z, 0.05, cherryY, 0.05, 0.175, 1);
+        if (dc < d) d = smin(d, dc, 0.015); else M = m;
+      }
+      return d * 0.8 * min(sx, sy);
+    },
+  };
+}
+
+/** Чашка з карамельною глазур'ю: вершки видавлюються спіраллю, зверху падає вишня. */
+function whipScene(t) {
+  const grow = smoothstep(0.03, 0.6, t);
+  const S = { y0: 0.04, h: 0.2, turns: 2.9 * grow, total: 2.9, R0: 0.52, rt0: 0.165, rt1: 0.08, ridge: 0.14, rot: 2.4 };
+  const top = S.y0 + 2.9 * S.h;
+  const tipK = smoothstep(0.5, 0.62, t);
+  // Вишня: падає з 0.62 до 0.74, далі легкий відскок.
+  const restY = top + 0.24;
+  let cy = 9;
+  if (t >= 0.62) {
+    const f = clamp((t - 0.62) / 0.12, 0, 1);
+    cy = mix(restY + 1.6, restY, f * f);
+    if (t > 0.74) cy = restY + 0.07 * sin(PI * clamp((t - 0.74) / 0.08, 0, 1));
+  }
+  const squash = t > 0.73 && t < 0.83 ? 1 - 0.07 * sin(PI * (t - 0.73) / 0.1) : 1;
+  const glintK = t > 0.84 ? pow(sin(PI * (t - 0.84) / 0.16), 2) : 0;
+  const glintA = mix(-1.3, 1.3, clamp((t - 0.84) / 0.16, 0, 1));
+  // Чашка: дно y=-0.78, вінця y=-0.02, радіуси знизу 0.45 і зверху 0.66.
+  const yb = -0.78, yt = -0.02, Rb = 0.45, Rt = 0.66, hc = yt - yb, wall = 0.05, rr = 0.035;
+  const cosA = hc / hypot(hc, Rt - Rb);
+  return {
+    bound: [0, -0.05, 0, 1.55],
+    ground: -0.9,
+    glint: glintK > 0.01 ? { dir: norm3(sin(glintA), 0.5, cos(glintA) * 0.9), k: glintK } : null,
+    map(x, y, z) {
+      const r = sqrt(x * x + z * z);
+      const u = (y - yb) / hc, R = mix(Rb, Rt, u);
+      // Стінки з заокругленими краями, порожнина, кава.
+      const ds = (r - (R - rr)) * cosA, dy = max(yb + rr - y, y - (yt - rr));
+      const outer = hypot(max(ds, 0), max(dy, 0)) + min(max(ds, dy), 0) - rr;
+      const inner = max((r - (R - wall)) * cosA, yb + 0.07 - y);
+      let d = smax(outer, -inner, 0.02);
+      // Ручка — пів-тора збоку.
+      const hx = x - (Rt * 0.86 + 0.14), hy = y + 0.38;
+      let handle = hypot(hypot(hx, hy) - 0.2, z) - 0.05;
+      handle = max(handle, R - 0.015 - r);
+      d = smin(d, handle, 0.03);
+      M = 4;
+      // Блюдце.
+      const sd = hypot(max(r - 0.86, 0), max(abs(y + 0.84) - 0.012, 0)) - 0.03 + 0.03 * (1 - clamp(r / 0.86, 0, 1));
+      if (sd < d) { d = sd; M = 6; }
+      const coffee = max((r - (R - wall) + 0.004) * cosA, max(y + 0.1, yb + 0.07 - y));
+      if (coffee < d) { d = coffee; M = 5; }
+      // Вершки.
+      const cyy = (y - yt + 0.09) / squash;
+      let c = swirl(x, cyy, z, S);
+      // Серцевина з'являється, коли вже є повний ярус (висота конуса має бути більша за різницю радіусів).
+      if (S.turns > 1) c = smin(c, roundCone(x, cyy - 0.26, z, 0.26, 0.05, max(0.23, S.turns * S.h * 0.95 - 0.26)), 0.05);
+      if (tipK > 0.01) {
+        const ty = cyy - (top - 0.08);
+        const tx = x - 0.14 * clamp(ty / 0.22, 0, 1) ** 2;
+        c = smin(c, roundCone(tx, ty, z, 0.11 * tipK, 0.02 * tipK, 0.22 * tipK + 0.001), 0.04);
+      }
+      c *= min(1, squash);
+      if (c < d) { d = smin(d, c, 0.02); M = 1; }
+      if (cy < 8) {
+        const m = M;
+        const dc = cherry(x, y, z, -0.02, cy + yt - 0.08, 0.05, 0.165, 1);
+        if (dc < d) d = dc; else M = m;
+      }
+      return d * 0.85;
+    },
+  };
+}
+
+/** Вишня, що обертається (для частинок у сторіс). */
+function berryScene(t) {
+  const a = TAU * t, c = cos(a), s = sin(a), tilt = 0.35;
+  const ct = cos(tilt), st = sin(tilt);
+  return {
+    bound: [0, 0.12, 0, 0.62],
+    map(X, Y, Z) {
+      // Нахил уперед, потім обертання навколо осі вишні.
+      const y1 = Y * ct - Z * st, z1 = Y * st + Z * ct;
+      const x = X * c + z1 * s, z = -X * s + z1 * c;
+      return cherry(x, y1 + 0.08, z, 0, 0, 0, 0.26, 1) * 0.9;
+    },
+  };
+}
+
+const SPRINKLES = [
+  [0.85, 0.16, 0.32], // полуниця
+  [0.3, 0.31, 0.85], // чорниця
+  [0.95, 0.68, 0.17], // ваніль-карамель
+  [0.3, 0.75, 0.52], // м'ята
+  [0.95, 0.9, 0.82], // вершки
+];
+/** Посипка, що перекидається: півоберту на цикл, бо паличка симетрична. */
+function sprinkleScene(t, row) {
+  MATS[7] = { alb: SPRINKLES[row], spec: 0.7, gloss: 60, wrap: 0.3, sss: SPRINKLES[row].map((v) => v * 0.3) };
+  const a = PI * t + row * 0.7;
+  const [axx, axy, axz] = norm3(0, 0.8, 0.6);
+  const c = cos(a), s = sin(a);
+  return {
+    bound: [0, 0, 0, 0.5],
+    map(x, y, z) {
+      // Поворот точки навколо осі (формула Родріга, у зворотний бік).
+      const d1 = axx * x + axy * y + axz * z;
+      const cx = axy * z - axz * y, cy = axz * x - axx * z, cz = axx * y - axy * x;
+      const px = x * c - cx * s + axx * d1 * (1 - c);
+      const py = y * c - cy * s + axy * d1 * (1 - c);
+      const pz = z * c - cz * s + axz * d1 * (1 - c);
+      M = 7;
+      return segment(px, py, pz, -0.27, 0, 0, 0.27, 0, 0, 0.1);
+    },
+  };
+}
+
+// ---------- Трасування ----------
+function march(sc, ox, oy, oz, dx, dy, dz, t, tmax) {
+  for (let i = 0; i < 200; i++) {
+    const d = sc.map(ox + dx * t, oy + dy * t, oz + dz * t);
+    if (d < 0.0004 * (1 + t)) return t;
+    t += d;
+    if (t > tmax) return -1;
+  }
+  return -1;
+}
+function softShadow(sc, x, y, z, lx, ly, lz) {
+  let res = 1, t = 0.02;
+  for (let i = 0; i < 32; i++) {
+    const h = sc.map(x + lx * t, y + ly * t, z + lz * t);
+    res = min(res, 9 * h / t);
+    t += clamp(h, 0.015, 0.2);
+    if (res < 0.01 || t > 3) break;
+  }
+  return clamp(res, 0, 1);
+}
+function occlusion(sc, x, y, z, nx, ny, nz) {
+  let occ = 0, w = 1;
+  for (let i = 1; i <= 5; i++) {
+    const h = 0.012 + 0.04 * i * i * 0.5;
+    occ += (h - sc.map(x + nx * h, y + ny * h, z + nz * h)) * w;
+    w *= 0.75;
+  }
+  return clamp(1 - 2.6 * occ, 0, 1);
+}
+function shade(sc, mat, x, y, z, dx, dy, dz) {
+  const e = 0.0015;
+  const a = sc.map(x + e, y - e, z - e), b = sc.map(x - e, y - e, z + e), c = sc.map(x - e, y + e, z - e), d = sc.map(x + e, y + e, z + e);
+  const [nx, ny, nz] = norm3(a - b - c + d, -a - b + c + d, -a + b - c + d);
+  const m = MATS[mat];
+  const px = x + nx * 0.003, py = y + ny * 0.003, pz = z + nz * 0.003;
+  const sh = softShadow(sc, px, py, pz, L1[0], L1[1], L1[2]);
+  const ao = occlusion(sc, x, y, z, nx, ny, nz);
+  const n1 = nx * L1[0] + ny * L1[1] + nz * L1[2];
+  const d1 = max(0, (n1 + m.wrap) / (1 + m.wrap)) * mix(0.35, 1, sh);
+  const d2 = max(0, nx * L2[0] + ny * L2[1] + nz * L2[2]);
+  const sky = (0.55 + 0.45 * ny) * ao;
+  const [hx, hy, hz] = norm3(L1[0] - dx, L1[1] - dy, L1[2] - dz);
+  let sp = pow(max(0, nx * hx + ny * hy + nz * hz), m.gloss) * m.spec * sh;
+  // Другий, менший відблиск від заповнювального світла.
+  const [gx, gy, gz] = norm3(L2[0] - dx, L2[1] - dy, L2[2] - dz);
+  sp += pow(max(0, nx * gx + ny * gy + nz * gz), m.gloss * 1.5) * m.spec * 0.3;
+  if (sc.glint) {
+    const G = sc.glint.dir;
+    const [kx, ky, kz] = norm3(G[0] - dx, G[1] - dy, G[2] - dz);
+    sp += pow(max(0, nx * kx + ny * ky + nz * kz), m.gloss * 1.8 + 30) * (0.6 + m.spec) * sc.glint.k * ao;
+  }
+  const fr = pow(1 - max(0, -(nx * dx + ny * dy + nz * dz)), 4) * ao;
+  const out = [0, 0, 0];
+  for (let i = 0; i < 3; i++) {
+    const key = [1.0, 0.96, 0.9][i], fill = [1.0, 0.82, 0.62][i], skyc = [0.86, 0.9, 1.0][i];
+    out[i] = m.alb[i] * (1.2 * d1 * key + 0.28 * d2 * fill + 0.42 * sky * skyc) + m.sss[i] * (1 - d1) * ao * 0.45 + sp + fr * 0.1 * (i === 2 ? 0.9 : 1);
+  }
+  return out;
+}
+const toByte = (v) => { v = v / (1 + 0.1 * v); return clamp(Math.round(pow(clamp(v, 0, 1), 1 / 2.2) * 255), 0, 255); };
+
+/** Малює кадр сцени в ImageData w×w. cam: eye, target, fov. */
+function renderFrame(sc, cam, w) {
+  const img = new ImageData(w, w), D = img.data;
+  const [ex, ey, ez] = cam.eye;
+  const [fx, fy, fz] = norm3(cam.target[0] - ex, cam.target[1] - ey, cam.target[2] - ez);
+  const [rx, , rz] = norm3(-fz, 0, fx);
+  const ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
+  const tanH = Math.tan((cam.fov * PI) / 360);
+  const [bx, by, bz, br] = sc.bound;
+  for (let j = 0; j < w; j++) {
+    for (let i = 0; i < w; i++) {
+      const sx = ((i + 0.5) / w * 2 - 1) * tanH, sy = (1 - (j + 0.5) / w * 2) * tanH;
+      const [dx, dy, dz] = norm3(fx + rx * sx + ux * sy, fy + uy * sy, fz + rz * sx + uz * sy);
+      const k = (j * w + i) * 4;
+      const ox = ex - bx, oy = ey - by, oz = ez - bz;
+      const b = ox * dx + oy * dy + oz * dz, h = b * b - (ox * ox + oy * oy + oz * oz - br * br);
+      let t = -1;
+      if (h > 0) { const q = sqrt(h); t = march(sc, ex, ey, ez, dx, dy, dz, max(-b - q, 0), -b + q); }
+      if (t > 0) {
+        const x = ex + dx * t, y = ey + dy * t, z = ez + dz * t;
+        sc.map(x, y, z);
+        const col = shade(sc, M, x, y, z, dx, dy, dz);
+        D[k] = toByte(col[0]); D[k + 1] = toByte(col[1]); D[k + 2] = toByte(col[2]); D[k + 3] = 255;
+      } else if (sc.ground !== undefined && dy < 0) {
+        // М'яка тінь на «столі»: чорний з прозорістю, щоб лягала на будь-який фон.
+        const tg = (sc.ground - ey) / dy;
+        const gx = ex + dx * tg, gz = ez + dz * tg;
+        const dd = sc.map(gx + 0.12, sc.ground + 0.03, gz + 0.06);
+        // Тінь згасає і від предмета, і до країв кадру, щоб не було видно меж спрайта.
+        const edge = smoothstep(0, 0.16, min(min(i, w - 1 - i), min(j, w - 1 - j)) / w);
+        const a = 0.3 * exp(-max(dd, 0) * 8) * smoothstep(1.1, 0.5, hypot(gx, gz)) * edge;
+        D[k + 3] = Math.round(clamp(a, 0, 1) * 255);
+      }
+    }
+  }
+  return img;
+}
+
+// ---------- Іскра (2D) ----------
+function sparkleFrame(ctx, w, t) {
+  const s = pow(sin(PI * t), 0.8), rot = (PI / 4) * t;
+  ctx.clearRect(0, 0, w, w);
+  if (s < 0.02) return;
+  ctx.save();
+  ctx.translate(w / 2, w / 2);
+  ctx.rotate(rot);
+  const R = w * 0.47 * s;
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, R * 0.75);
+  g.addColorStop(0, 'rgba(255,226,150,0.85)');
+  g.addColorStop(0.4, 'rgba(255,176,60,0.3)');
+  g.addColorStop(1, 'rgba(255,160,40,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.fill();
+  const star = (len, wid, turn, fill) => {
+    ctx.save();
+    ctx.rotate(turn);
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.moveTo(len, 0);
+    for (let i = 0; i < 4; i++) {
+      const a = (i * PI) / 2;
+      ctx.quadraticCurveTo(cos(a + PI / 4) * wid, sin(a + PI / 4) * wid, cos(a + PI / 2) * len, sin(a + PI / 2) * len);
+    }
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  };
+  star(R * 0.62, R * 0.1, PI / 4, 'rgba(232,150,40,0.9)');
+  star(R, R * 0.17, 0, '#f0a830');
+  star(R * 0.82, R * 0.1, 0, '#ffe9a8');
+  star(R * 0.45, R * 0.06, 0, '#fffdf4');
+  ctx.restore();
+}
+
+// ---------- Збирання смужки ----------
+const SPRITES = {
+  cream: { frames: 24, size: 160, cam: { eye: [0, 1.3, 3.4], target: [0, 0.52, 0], fov: 28.5 }, make: (t) => dollopScene(t, false) },
+  cherry: { frames: 24, size: 160, cam: { eye: [0, 1.3, 3.4], target: [0, 0.74, 0], fov: 31 }, make: (t) => dollopScene(t, true) },
+  hero: { frames: 1, size: 512, cam: { eye: [0, 1.3, 3.4], target: [0, 0.74, 0], fov: 31 }, make: () => dollopScene(0, true) },
+  whip: { frames: 36, size: 192, cam: { eye: [0, 1.25, 3.7], target: [0, -0.05, 0], fov: 40 }, make: (t) => whipScene(t) },
+  berry: { frames: 16, size: 96, cam: { eye: [0, 0.25, 2.4], target: [0, 0.12, 0], fov: 30 }, make: (t) => berryScene(t) },
+  sprinkles: { frames: 12, size: 64, rows: 5, cam: { eye: [0, 0, 2.2], target: [0, 0, 0], fov: 30 }, make: (t, row) => sprinkleScene(t, row) },
+  sparkle: { frames: 12, size: 64, flat: sparkleFrame },
+};
+
+function build(name, debug) {
+  const spec = debug ? { ...SPRITES[name], ...debug } : SPRITES[name];
+  const ss = 2, w = spec.size * ss, rows = spec.rows || 1;
+  const sheet = document.createElement('canvas');
+  sheet.width = spec.size * spec.frames;
+  sheet.height = spec.size * rows;
+  const out = sheet.getContext('2d');
+  out.imageSmoothingEnabled = true;
+  out.imageSmoothingQuality = 'high';
+  const big = document.createElement('canvas');
+  big.width = w; big.height = w;
+  const bctx = big.getContext('2d');
+  for (let row = 0; row < rows; row++) {
+    for (let f = 0; f < spec.frames; f++) {
+      const t = debug ? debug.t : f / spec.frames;
+      if (spec.flat) spec.flat(bctx, w, t);
+      else bctx.putImageData(renderFrame(spec.make(t, row), spec.cam, w), 0, 0);
+      out.drawImage(big, 0, 0, w, w, f * spec.size, row * spec.size, spec.size, spec.size);
+    }
+  }
+  return sheet;
+}
+
+const only = new URLSearchParams(location.search).get('only');
+const t0 = performance.now();
+const names = only ? [only] : Object.keys(SPRITES);
+const result = {};
+// Налагодження: ?only=whip&frame=30&size=480 — один великий кадр.
+const qs = new URLSearchParams(location.search);
+const debug = qs.has('frame') ? { frames: 1, rows: 1, t: Number(qs.get('frame')) / SPRITES[only].frames, size: Number(qs.get('size') || 480) } : null;
+for (const n of names) result[n] = build(n, debug).toDataURL('image/webp', 0.86);
+document.getElementById('meta').textContent = JSON.stringify({
+  ms: Math.round(performance.now() - t0),
+  sprites: Object.fromEntries(names.map((n) => [n, { frames: SPRITES[n].frames, size: SPRITES[n].size, rows: SPRITES[n].rows || 1 }])),
+});
+document.getElementById('out').value = only ? result[only] : JSON.stringify(result);
+document.getElementById('out').textContent = document.getElementById('out').value;
+</script>
+</body>
