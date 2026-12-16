@@ -5,6 +5,7 @@
 //   npm run import -- <шлях до result.json>                імпортувати в базу Cloudflare
 //   npm run import -- <файл> --local [--persist-to <тека>] імпортувати в локальну базу
 //   npm run import -- <файл> --max-files 1                 записати лише першу частину (перевірка)
+//   npm run import -- <файл> --daily-rows 1000000          інший добовий ліміт (на платному плані Workers)
 //
 // Імпортує від найновіших повідомлень до найстаріших, разом з виходами з групи й вогниками (для нагород).
 //
@@ -20,8 +21,13 @@ import { fileURLToPath } from "node:url";
 import { randomInt } from "node:crypto";
 import { parseExport, chunks } from "../public/app/import.js";
 
-const IMPORT_DAILY_ROWS = 60_000;
+// На платному плані Workers (без добового ліміту D1) можна підняти: --daily-rows 1000000.
+const IMPORT_DAILY_ROWS = Number(process.argv.includes("--daily-rows") ? process.argv[process.argv.indexOf("--daily-rows") + 1] : 60_000);
 const MESSAGES_PER_FILE = 1200;
+if (!(IMPORT_DAILY_ROWS > 0)) {
+  console.error("--daily-rows: потрібне додатне число рядків.");
+  process.exit(1);
+}
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const args = process.argv.slice(2);
@@ -30,7 +36,7 @@ const option = (name) => {
   const i = args.indexOf(name);
   return i >= 0 ? args[i + 1] : undefined;
 };
-const file = args.find((a, i) => !a.startsWith("--") && !["--persist-to", "--group", "--max-files"].includes(args[i - 1]));
+const file = args.find((a, i) => !a.startsWith("--") && !["--persist-to", "--group", "--max-files", "--daily-rows"].includes(args[i - 1]));
 // Скільки файлів SQL записати за цей запуск (для перевірки на кількох частинах); за замовчуванням — до добового ліміту.
 const maxFiles = Number(option("--max-files") ?? Infinity);
 if (!file) {
