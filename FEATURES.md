@@ -35,10 +35,10 @@
 - Локальний тест `scripts/smoke.mjs` перевіряє 54 сценарії бота, `scripts/smoke-app.mjs` — 41 перевірку Mini App.
 - Інструкція — у `README.md`, код — на GitHub: LastLife9/vershky-bot.
 
-## Зроблено, чекає запуску
+## Розгорнуто, чекає токена
 
 ### Mini App з графіками
-Код готовий і перевірений локально (`npm run smoke:app`), але ще не розгорнутий. Щоб запустити, треба застосувати міграцію бази, розгорнути бота, задати секрет `BOT_TOKEN` і вказати адресу `https://tg-stats-bot.tg-stats-bot.workers.dev/app/` у @BotFather (кроки — у `README.md`).
+Розгорнуто 16 грудня 2026 разом із міграцією бази: https://tg-stats-bot.tg-stats-bot.workers.dev/app/. Поки в Cloudflare немає секрету `BOT_TOKEN`, сторінка показує «не налаштовано». Лишилося задати цей секрет і вказати адресу Mini App у @BotFather (кроки — у `README.md`).
 
 Демо з вигаданими даними досі працює окремо: https://vershky-miniapp-demo.tg-stats-bot.workers.dev (папка `demo/`).
 
