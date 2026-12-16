@@ -7,7 +7,9 @@
 //   npm run import -- <файл> --max-files 1                 записати лише першу частину (перевірка)
 //   npm run import -- <файл> --daily-rows 1000000          інший добовий ліміт (на платному плані Workers)
 //
-// Імпортує від найновіших повідомлень до найстаріших, разом з виходами з групи й вогниками (для нагород).
+// Імпортує від найновіших повідомлень до найстаріших, разом з виходами й входами в групу, вогниками
+// і тим, хто ставив реакції (для «Поставили» і нагород). Повторний запуск з новішою версією розбору
+// дописує те, чого бракує: теми, створені до початку експорту, і поставлені реакції вже записаним повідомленням.
 //
 // Записує не більше 60 000 рядків за добу (UTC), спільно з імпортом через Mini App, щоб лишити запас
 // безкоштовного ліміту D1 для живих оновлень. Велику історію запускайте кілька днів поспіль з тим самим файлом:
@@ -118,21 +120,28 @@ if (parsed.topics.length) {
 }
 
 // ---------- Що вже є в базі ----------
-const [existingRes, usageRes] = [
+const [existingRes, usageRes, givenRes] = [
   d1(`SELECT message_id, topic_id IS NULL AS no_topic FROM messages WHERE chat_id = ${groupId} AND message_id BETWEEN ${parsed.minId} AND ${parsed.maxId};`, true),
   d1(`SELECT rows FROM import_usage WHERE day = '${new Date().toISOString().slice(0, 10)}';`, true),
+  d1(`SELECT DISTINCT message_id FROM given_import WHERE chat_id = ${groupId} AND message_id BETWEEN ${parsed.minId} AND ${parsed.maxId};`, true),
 ];
+// Повідомлення, для яких уже записано, хто ставив реакції.
+const hasGiven = new Set(rowsOf(givenRes).map((r) => r.message_id));
+const givenFor = new Set((parsed.given ?? []).map((g) => g[0]));
 const existing = new Set(rowsOf(existingRes).map((r) => r.message_id));
 // Повідомлення, які бот записав без теми: імпорт допише їм тему з файлу.
 const noTopic = new Set(rowsOf(existingRes).filter((r) => r.no_topic).map((r) => r.message_id));
-const needsWork = (m) => !existing.has(m[0]) || (m[4] !== null && noTopic.has(m[0]));
+const needsWork = (m) => !existing.has(m[0]) || (m[4] !== null && noTopic.has(m[0])) || (givenFor.has(m[0]) && !hasGiven.has(m[0]));
 let used = Number(rowsOf(usageRes)[0]?.rows) || 0;
 const todo = parsed.messages.filter((m) => !existing.has(m[0])).length;
-const topicFixes = parsed.messages.filter((m) => existing.has(m[0]) && needsWork(m)).length;
+const topicFixes = parsed.messages.filter((m) => existing.has(m[0]) && m[4] !== null && noTopic.has(m[0])).length;
+const givenFixes = parsed.messages.filter((m) => existing.has(m[0]) && givenFor.has(m[0]) && !hasGiven.has(m[0])).length;
 console.log(`\nУ базі вже є ${existing.size} з цих повідомлень, лишилося імпортувати ${todo}.`);
 if (topicFixes) console.log(`Ще ${topicFixes} уже записаним повідомленням буде дописано тему.`);
+if (givenFixes) console.log(`Ще ${givenFixes} уже записаним повідомленням буде дописано, хто ставив реакції.`);
+if (parsed.oldTopics?.length) console.log(`Теми, створені до початку експорту (за ланцюжками відповідей): ${parsed.oldTopics.join(", ")}.`);
 console.log(`Ліміт імпорту на сьогодні: використано ${used} з ${IMPORT_DAILY_ROWS} записів.`);
-if (flag("--dry-run") || todo + topicFixes === 0) process.exit(0);
+if (flag("--dry-run")) process.exit(0);
 
 // ---------- Імпорт ----------
 // Виходи з групи й вогники (хто кому ставив 🔥) — один раз на кожен запуск, як у Mini App; повторно нічого не пишуть.
@@ -153,6 +162,8 @@ INSERT INTO fire_pairs (chat_id, author_id, reactor_id, first_date)
   FROM json_each(${lit(JSON.stringify(parsed.fires ?? []))}) WHERE json_extract(value, '$[0]') <> json_extract(value, '$[1]')
   ON CONFLICT (chat_id, author_id, reactor_id) DO UPDATE SET first_date = excluded.first_date
   WHERE excluded.first_date < fire_pairs.first_date;
+INSERT OR IGNORE INTO joins (chat_id, user_id, date)
+  SELECT ${groupId}, json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(${lit(JSON.stringify(parsed.joins ?? []))});
 DELETE FROM stats_cache WHERE chat_id = ${groupId};
 `),
   );
@@ -160,7 +171,7 @@ DELETE FROM stats_cache WHERE chat_id = ${groupId};
     d1(`INSERT INTO import_usage (day, rows) VALUES ('${new Date().toISOString().slice(0, 10)}', ${written}) ON CONFLICT (day) DO UPDATE SET rows = rows + excluded.rows;`);
     used += written;
   }
-  console.log(`Виходи з групи: ${parsed.leaves?.length ?? 0}, пар 🔥: ${parsed.fires?.length ?? 0}, ботів: ${parsed.bots?.length ?? 0} · записано рядків: ${written}`);
+  console.log(`Виходи з групи: ${parsed.leaves?.length ?? 0}, входи: ${parsed.joins?.length ?? 0}, пар 🔥: ${parsed.fires?.length ?? 0}, ботів: ${parsed.bots?.length ?? 0} · записано рядків: ${written}`);
 }
 
 // Частини, де нема чого робити, пропускаємо; решту складаємо у файли по ~MESSAGES_PER_FILE повідомлень.
@@ -203,7 +214,10 @@ INSERT OR IGNORE INTO reaction_totals (chat_id, message_id, reaction, cnt)
   WHERE EXISTS (
     SELECT 1 FROM messages m
     WHERE m.chat_id = ${groupId} AND m.message_id = json_extract(j.value, '$[0]') AND m.import_batch = ${batch}
-  );`;
+  );
+INSERT OR IGNORE INTO given_import (chat_id, message_id, reactor_id, reaction, date)
+  SELECT ${groupId}, json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'), json_extract(value, '$[3]')
+  FROM json_each(${lit(JSON.stringify(c.given ?? []))});`;
 }
 
 const countSql = `SELECT COUNT(*) AS n FROM messages WHERE chat_id = ${groupId};`;
@@ -219,7 +233,10 @@ for (const f of files.slice(0, maxFiles)) {
     stopped = true;
     break;
   }
-  const written = writtenOf(d1(f.parts.map(chunkSql).join("\n") + `\nDELETE FROM stats_cache WHERE chat_id = ${groupId};\n`));
+  // Перегляд повідомлень по черзі (нагороди, рекорди року) після імпорту починається спочатку.
+  const written = writtenOf(
+    d1(f.parts.map(chunkSql).join("\n") + `\nDELETE FROM stats_cache WHERE chat_id = ${groupId};\nDELETE FROM scan_state WHERE chat_id = ${groupId};\n`),
+  );
   const day = new Date().toISOString().slice(0, 10);
   d1(`INSERT INTO import_usage (day, rows) VALUES ('${day}', ${written}) ON CONFLICT (day) DO UPDATE SET rows = rows + excluded.rows;`);
   used += written;

@@ -1,22 +1,27 @@
 // API для Mini App: статистика, імпорт історії і картинки для сторіс.
 // Кожен запит підписаний Telegram (initData), а доступ мають лише учасники групи GROUP_ID.
 import type { Env } from "./bot";
-import { userName } from "./format";
+import { reactionLabel, userName } from "./format";
+import { emptyScan, scan, type ScanRow, type ScanState } from "./scan";
 import {
   awardHolders,
   buildModel,
   currentAwards,
   dayOf,
   viewFor,
+  yearAwards,
   type AwardId,
+  type DayGivenRow,
   type DayMessageRow,
   type DayReactionRow,
   type DayTopicRow,
   type Earned,
   type FireRow,
+  type JoinRow,
   type LeaveRow,
   type Model,
   type TopicRow,
+  type TopPost,
 } from "./stats";
 import type { User } from "./telegram";
 
@@ -195,6 +200,81 @@ async function markBots(env: Env, chatId: number): Promise<void> {
   if (updates.length > 0) await env.DB.batch(updates);
 }
 
+/** Скільки найпопулярніших повідомлень року показувати. */
+const TOP_POSTS = 8;
+/** Скільки повідомлень переглядати за один запит і найбільше за одну побудову статистики. */
+const SCAN_PAGE = 10_000;
+const SCAN_MAX = 80_000;
+/** Повідомлення переглядаються, коли їм щонайменше стільки секунд: реакції на них уже з'явилися. */
+const SCAN_LAG_S = 12 * 3600;
+
+/**
+ * Переглядає нові повідомлення по черзі (scan.ts) і зберігає стан. Повертає рекорди років і нагороди, умову яких щойно виконано.
+ * Після імпорту історії стану немає — перегляд починається з першого повідомлення (за кілька побудов, якщо історія велика).
+ */
+async function scanMessages(env: Env, chatId: number, bots: Set<number>) {
+  const saved = await env.DB.prepare(`SELECT json FROM scan_state WHERE chat_id = ?1`).bind(chatId).first<string>("json");
+  let state: ScanState = emptyScan();
+  if (saved) {
+    try {
+      const s = JSON.parse(saved) as ScanState;
+      if (s?.v === 1) state = s;
+    } catch {}
+  }
+  const lag = env.SCAN_LAG_S !== undefined ? Number(env.SCAN_LAG_S) : SCAN_LAG_S;
+  const until = Math.floor(Date.now() / 1000) - lag;
+  const earned: Earned[] = [];
+  const before = state.cursor;
+  for (let done = 0; done < SCAN_MAX; done += SCAN_PAGE) {
+    const rows = (
+      await env.DB.prepare(
+        `SELECT m.message_id AS id, m.author_id AS a, m.date AS d, m.topic_id AS t, m.media_group_id AS g,
+                (EXISTS (SELECT 1 FROM reaction_totals rt WHERE rt.chat_id = m.chat_id AND rt.message_id = m.message_id AND rt.cnt > 0)
+                 OR EXISTS (SELECT 1 FROM reactions r WHERE r.chat_id = m.chat_id AND r.message_id = m.message_id AND r.reactor_id <> m.author_id)) AS x
+         FROM messages m WHERE m.chat_id = ?1 AND m.message_id > ?2 AND m.date <= ?3
+         ORDER BY m.message_id LIMIT ?4`,
+      )
+        .bind(chatId, state.cursor, until, SCAN_PAGE)
+        .all<ScanRow>()
+    ).results;
+    earned.push(...scan(state, rows, bots));
+    if (rows.length < SCAN_PAGE) break;
+  }
+  if (state.cursor !== before || !saved) {
+    await env.DB.prepare(
+      `INSERT INTO scan_state (chat_id, cursor, json) VALUES (?1, ?2, ?3)
+       ON CONFLICT (chat_id) DO UPDATE SET cursor = excluded.cursor, json = excluded.json`,
+    )
+      .bind(chatId, state.cursor, JSON.stringify(state))
+      .run();
+  }
+  return { years: state.years, earned };
+}
+
+/** Які реакції стоять на найпопулярніших повідомленнях: до трьох найчастіших на кожному. */
+async function postReactions(env: Env, chatId: number, posts: Array<Omit<TopPost, "reactions">>): Promise<TopPost[]> {
+  if (posts.length === 0) return [];
+  const ids = JSON.stringify(posts.map((p) => p.id));
+  const rows = (
+    await env.DB.prepare(
+      `SELECT message_id AS id, reaction, SUM(n) AS n FROM (
+         SELECT message_id, reaction, cnt AS n FROM reaction_totals
+         WHERE chat_id = ?1 AND message_id IN (SELECT value FROM json_each(?2))
+         UNION ALL
+         SELECT r.message_id, r.reaction, 1 FROM reactions r
+         JOIN messages mm ON mm.chat_id = r.chat_id AND mm.message_id = r.message_id
+         WHERE r.chat_id = ?1 AND r.message_id IN (SELECT value FROM json_each(?2)) AND r.reactor_id <> mm.author_id
+       ) GROUP BY message_id, reaction ORDER BY n DESC`,
+    )
+      .bind(chatId, ids)
+      .all<{ id: number; reaction: string; n: number }>()
+  ).results;
+  return posts.map((p) => ({
+    ...p,
+    reactions: rows.filter((r) => r.id === p.id && r.n > 0).slice(0, 3).map((r): [string, number] => [reactionLabel(r.reaction), r.n]),
+  }));
+}
+
 /** Остання модель у пам'яті воркера: поки вона свіжа, не читаємо й не розбираємо кеш з бази. */
 const memo = new Map<number, { builtAt: number; model: Model }>();
 
@@ -217,12 +297,19 @@ async function loadModel(env: Env, chatId: number): Promise<Model> {
   }
 
   await markBots(env, chatId);
-  const [msgs, reacts, senders, topicDays, topics, leaves, fires, earned, botRows] = await env.DB.batch([
+  const bots = new Set(
+    ((await env.DB.prepare(`SELECT id FROM senders WHERE is_bot = 1`).all<{ id: number }>()).results).map((b) => b.id),
+  );
+  // Спершу переглядаємо нові повідомлення: нагороди за порядком і часом доби, рекорди року.
+  const scanned = await scanMessages(env, chatId, bots);
+  const year = new Date(today * 86400000).getUTCFullYear();
+  const yearFrom = Date.UTC(year, 0, 1) / 1000 - 7200;
+
+  const [msgs, reacts, given, senders, topicDays, topics, leaves, fires, earned, joins, posts] = await env.DB.batch([
     env.DB.prepare(`SELECT day, author_id, cnt FROM day_messages WHERE chat_id = ?1 AND cnt > 0`).bind(chatId),
     env.DB.prepare(`SELECT day, author_id, reaction, cnt FROM day_reactions WHERE chat_id = ?1 AND cnt > 0`).bind(chatId),
-    env.DB.prepare(
-      `SELECT s.id, s.name FROM message_counts mc JOIN senders s ON s.id = mc.author_id WHERE mc.chat_id = ?1`,
-    ).bind(chatId),
+    env.DB.prepare(`SELECT day, reactor_id, reaction, cnt FROM day_given WHERE chat_id = ?1 AND cnt > 0`).bind(chatId),
+    env.DB.prepare(`SELECT id, name FROM senders`),
     env.DB.prepare(`SELECT day, topic_id, author_id, cnt FROM day_topics WHERE chat_id = ?1 AND cnt > 0`).bind(chatId),
     env.DB.prepare(`SELECT topic_id, name, icon_color FROM topics WHERE chat_id = ?1`).bind(chatId),
     env.DB.prepare(
@@ -231,46 +318,72 @@ async function loadModel(env: Env, chatId: number): Promise<Model> {
     ).bind(chatId),
     env.DB.prepare(`SELECT author_id, reactor_id, first_date FROM fire_pairs WHERE chat_id = ?1`).bind(chatId),
     env.DB.prepare(`SELECT user_id, award, date FROM awards WHERE chat_id = ?1`).bind(chatId),
-    env.DB.prepare(`SELECT id FROM senders WHERE is_bot = 1`),
+    env.DB.prepare(`SELECT user_id, date FROM joins WHERE chat_id = ?1`).bind(chatId),
+    // Повідомлення року з найбільшою кількістю реакцій (власні реакції не рахуються).
+    env.DB.prepare(
+      `SELECT s.message_id AS id, m.author_id AS author, m.date AS date, m.topic_id AS topic, SUM(s.n) AS n
+       FROM (
+         SELECT message_id, SUM(cnt) AS n FROM reaction_totals WHERE chat_id = ?1 AND cnt > 0 GROUP BY message_id
+         UNION ALL
+         SELECT r.message_id, COUNT(*) FROM reactions r
+         JOIN messages mm ON mm.chat_id = r.chat_id AND mm.message_id = r.message_id
+         WHERE r.chat_id = ?1 AND r.reactor_id <> mm.author_id GROUP BY r.message_id
+       ) s
+       JOIN messages m ON m.chat_id = ?1 AND m.message_id = s.message_id
+       WHERE m.date >= ?2 AND m.author_id NOT IN (SELECT id FROM senders WHERE is_bot = 1)
+       GROUP BY s.message_id ORDER BY n DESC, s.message_id DESC LIMIT ?3`,
+    ).bind(chatId, yearFrom, TOP_POSTS),
   ]);
   // Боти не рахуються ніде: ні їхні повідомлення, ні реакції на них, ні нагороди.
-  const bots = new Set((botRows.results as Array<{ id: number }>).map((b) => b.id));
   const people = <T>(rows: T[], ...ids: Array<(r: T) => number>) =>
     bots.size === 0 ? rows : rows.filter((r) => ids.every((id) => !bots.has(id(r))));
   const msgRows = people(msgs.results as DayMessageRow[], (r) => r.author_id);
+  const givenRows = people(given.results as DayGivenRow[], (r) => r.reactor_id);
   const names: Record<string, string> = {};
   for (const s of senders.results as Array<{ id: number; name: string }>) if (!bots.has(s.id)) names[s.id] = s.name;
   const leaveRows = people(leaves.results as LeaveRow[], (r) => r.user_id);
-  // Хто вийшов, міг нічого не написати: ім'я беремо з таблиці senders.
-  for (const l of leaveRows) if (l.name && !names[l.user_id]) names[l.user_id] = l.name;
 
-  const model = buildModel(
-    msgRows,
-    people(reacts.results as DayReactionRow[], (r) => r.author_id),
+  const model = buildModel({
+    msgs: msgRows,
+    reacts: people(reacts.results as DayReactionRow[], (r) => r.author_id),
+    given: givenRows,
     names,
     today,
-    people(topicDays.results as DayTopicRow[], (r) => r.author_id),
-    topics.results as TopicRow[],
-  );
+    topicRows: people(topicDays.results as DayTopicRow[], (r) => r.author_id),
+    topicInfo: topics.results as TopicRow[],
+    years: scanned.years,
+    posts: await postReactions(env, chatId, posts.results as Array<Omit<TopPost, "reactions">>),
+  });
 
-  // Нагороди: хто щойно виконав умову — записуємо; отримані раніше лишаються назавжди.
+  // Нагороди: хто щойно виконав умову — записуємо; отримані раніше лишаються назавжди (з найпершою датою).
   const have = people(earned.results as Array<{ user_id: number; award: AwardId; date: number }>, (e) => e.user_id).map(
     (e): Earned => [e.user_id, e.award, e.date],
   );
-  const owned = new Set(have.map(([id, award]) => `${award}:${id}`));
+  const owned = new Map(have.map(([id, award, date]) => [`${award}:${id}`, date]));
   const fireRows = people(fires.results as FireRow[], (r) => r.author_id, (r) => r.reactor_id);
-  const newAwards = currentAwards(msgRows, leaveRows, fireRows, today).filter(
-    ([id, award]) => !owned.has(`${award}:${id}`),
-  );
-  if (newAwards.length > 0) {
+  const found = [
+    ...currentAwards(msgRows, leaveRows, fireRows, today, givenRows, people(joins.results as JoinRow[], (r) => r.user_id)),
+    ...scanned.earned.filter(([id]) => !bots.has(id)),
+  ];
+  const newAwards = new Map<string, Earned>();
+  for (const e of found) {
+    const key = `${e[1]}:${e[0]}`;
+    const old = owned.get(key);
+    if ((old === undefined || e[2] < old) && (!newAwards.has(key) || e[2] < newAwards.get(key)![2])) newAwards.set(key, e);
+  }
+  if (newAwards.size > 0) {
     await env.DB.prepare(
-      `INSERT OR IGNORE INTO awards (chat_id, user_id, award, date)
-       SELECT ?1, json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]') FROM json_each(?2)`,
+      `INSERT INTO awards (chat_id, user_id, award, date)
+       SELECT ?1, json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]') FROM json_each(?2) WHERE true
+       ON CONFLICT (chat_id, award, user_id) DO UPDATE SET date = excluded.date WHERE excluded.date < awards.date`,
     )
-      .bind(chatId, JSON.stringify(newAwards))
+      .bind(chatId, JSON.stringify([...newAwards.values()]))
       .run();
   }
-  model.awards = awardHolders([...have, ...newAwards], names);
+  const all = new Map(have.map((e) => [`${e[1]}:${e[0]}`, e]));
+  for (const [k, e] of newAwards) all.set(k, e);
+  model.awards = awardHolders([...all.values()], names);
+  if (model.groupWrap) model.groupWrap.awards = yearAwards(model.awards, model.groupWrap.year);
   const builtAt = Date.now();
   await env.DB.prepare(
     `INSERT INTO stats_cache (chat_id, built_at, json) VALUES (?1, ?2, ?3)
@@ -332,12 +445,18 @@ interface ImportBody {
   bots?: Array<[number, string]>;
   /** [id автора, id того, хто поставив 🔥, unix-дата] — з «останніх реакцій» в експорті; може бракувати */
   fires?: Array<[number, number, number]>;
+  /** [id повідомлення, хто поставив, реакція, unix-дата] — «останні реакції» з експорту; може бракувати */
+  given?: Array<[number, number, string, number]>;
+  /** [id учасника, unix-дата] — хто зайшов у групу; може бракувати */
+  joins?: Array<[number, number]>;
 }
 
 const MAX_IMPORT_TOPICS = 500;
 const MAX_IMPORT_LEAVES = 5000;
 const MAX_IMPORT_FIRES = 20000;
 const MAX_IMPORT_BOTS = 100;
+const MAX_IMPORT_GIVEN = 20000;
+const MAX_IMPORT_JOINS = 5000;
 const isOptInt = (v: unknown) => v === undefined || v === null || isInt(v);
 
 function validImport(b: unknown): b is ImportBody {
@@ -349,6 +468,8 @@ function validImport(b: unknown): b is ImportBody {
   if (body.leaves !== undefined && (!Array.isArray(body.leaves) || body.leaves.length > MAX_IMPORT_LEAVES)) return false;
   if (body.fires !== undefined && (!Array.isArray(body.fires) || body.fires.length > MAX_IMPORT_FIRES)) return false;
   if (body.bots !== undefined && (!Array.isArray(body.bots) || body.bots.length > MAX_IMPORT_BOTS)) return false;
+  if (body.given !== undefined && (!Array.isArray(body.given) || body.given.length > MAX_IMPORT_GIVEN)) return false;
+  if (body.joins !== undefined && (!Array.isArray(body.joins) || body.joins.length > MAX_IMPORT_JOINS)) return false;
   if (body.messages.length > MAX_IMPORT_MESSAGES || body.reactions.length > MAX_IMPORT_MESSAGES * 20) return false;
   if (body.senders.length > MAX_IMPORT_MESSAGES) return false;
   return (
@@ -361,7 +482,9 @@ function validImport(b: unknown): b is ImportBody {
     (body.topics ?? []).every((t) => Array.isArray(t) && isInt(t[0]) && isText(t[1], 128) && isOptInt(t[2])) &&
     (body.leaves ?? []).every((l) => Array.isArray(l) && isInt(l[0]) && isInt(l[1])) &&
     (body.fires ?? []).every((f) => Array.isArray(f) && isInt(f[0]) && isInt(f[1]) && isInt(f[2])) &&
-    (body.bots ?? []).every((b) => Array.isArray(b) && isInt(b[0]) && b[0] > 0 && isText(b[1], 200))
+    (body.bots ?? []).every((b) => Array.isArray(b) && isInt(b[0]) && b[0] > 0 && isText(b[1], 200)) &&
+    (body.given ?? []).every((g) => Array.isArray(g) && isInt(g[0]) && isInt(g[1]) && isText(g[2], 80) && isInt(g[3])) &&
+    (body.joins ?? []).every((j) => Array.isArray(j) && isInt(j[0]) && isInt(j[1]))
   );
 }
 
@@ -444,6 +567,20 @@ async function importChunk(request: Request, env: Env, chatId: number): Promise<
          WHERE excluded.first_date < fire_pairs.first_date`,
       )
       .bind(JSON.stringify(body.fires ?? []), chatId),
+    // Хто ставив реакції: повтор нічого не змінює; тригери рахують поставлені реакції і «Сам собі вершок».
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO given_import (chat_id, message_id, reactor_id, reaction, date)
+         SELECT ?2, json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'), json_extract(value, '$[3]')
+         FROM json_each(?1)`,
+      )
+      .bind(JSON.stringify(body.given ?? []), chatId),
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO joins (chat_id, user_id, date)
+         SELECT ?2, json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?1)`,
+      )
+      .bind(JSON.stringify(body.joins ?? []), chatId),
     db.prepare(`DELETE FROM stats_cache WHERE chat_id = ?1`).bind(chatId),
     // meta.changes враховує й рядки, записані тригерами, тож нові повідомлення рахуємо окремо.
     db
@@ -456,12 +593,14 @@ async function importChunk(request: Request, env: Env, chatId: number): Promise<
   ]);
 
   memo.delete(chatId);
+  const added = (results.at(-1)?.results[0] as { n: number } | undefined)?.n ?? 0;
+  // Додано старіші повідомлення — перегляд по черзі треба почати спочатку.
+  if (added > 0) await db.prepare(`DELETE FROM scan_state WHERE chat_id = ?1`).bind(chatId).run();
   const written = results.reduce((sum, r) => sum + (r.meta.rows_written ?? 0), 0);
   await db
     .prepare(`INSERT INTO import_usage (day, rows) VALUES (?1, ?2) ON CONFLICT (day) DO UPDATE SET rows = rows + excluded.rows`)
     .bind(utcDay(), written)
     .run();
-  const added = (results.at(-1)?.results[0] as { n: number } | undefined)?.n ?? 0;
   return json({ added, written });
 }
 

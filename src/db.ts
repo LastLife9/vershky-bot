@@ -182,6 +182,15 @@ export async function recordLeave(db: D1Database, chat: Chat, user: Sender, date
   ]);
 }
 
+/** Учасник зайшов у групу — для нагороди «Блудний вершок». */
+export async function recordJoin(db: D1Database, chat: Chat, user: Sender, date: number): Promise<void> {
+  await db.batch([
+    upsertChat(db, chat, date),
+    upsertSender(db, user, date),
+    db.prepare(`INSERT OR IGNORE INTO joins (chat_id, user_id, date) VALUES (?1, ?2, ?3)`).bind(chat.id, user.id, date),
+  ]);
+}
+
 /**
  * Звичайна група стала супергрупою й отримала новий id.
  * Переносимо статистику на новий id, складаючи лічильники, якщо там уже щось є.
@@ -247,6 +256,19 @@ export async function migrateChat(db: D1Database, oldChatId: number, newChatId: 
       )
       .bind(oldChatId, newChatId),
     db.prepare(`DELETE FROM fire_pairs WHERE chat_id = ?1`).bind(oldChatId),
+    db
+      .prepare(
+        `INSERT INTO day_given (chat_id, day, reactor_id, reaction, cnt)
+         SELECT ?2, day, reactor_id, reaction, cnt FROM day_given WHERE chat_id = ?1
+         ON CONFLICT (chat_id, day, reactor_id, reaction) DO UPDATE SET cnt = cnt + excluded.cnt`,
+      )
+      .bind(oldChatId, newChatId),
+    db.prepare(`DELETE FROM day_given WHERE chat_id = ?1`).bind(oldChatId),
+    db.prepare(`UPDATE OR IGNORE given_import SET chat_id = ?2 WHERE chat_id = ?1`).bind(oldChatId, newChatId),
+    db.prepare(`DELETE FROM given_import WHERE chat_id = ?1`).bind(oldChatId),
+    db.prepare(`UPDATE OR IGNORE joins SET chat_id = ?2 WHERE chat_id = ?1`).bind(oldChatId, newChatId),
+    db.prepare(`DELETE FROM joins WHERE chat_id = ?1`).bind(oldChatId),
+    db.prepare(`DELETE FROM scan_state WHERE chat_id IN (?1, ?2)`).bind(oldChatId, newChatId),
     db.prepare(`UPDATE OR IGNORE awards SET chat_id = ?2 WHERE chat_id = ?1`).bind(oldChatId, newChatId),
     db.prepare(`DELETE FROM awards WHERE chat_id = ?1`).bind(oldChatId),
     db.prepare(`DELETE FROM stats_cache WHERE chat_id IN (?1, ?2)`).bind(oldChatId, newChatId),

@@ -6,7 +6,20 @@
 
 import { createHmac } from "node:crypto";
 import { createServer } from "node:http";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
 import { chunks, parseExport } from "../public/app/import.js";
+import { emptyScan, scan } from "../src/scan.ts";
+
+// Логіку нагород з src/stats.ts перевіряємо напряму: Node виконує TypeScript, але шляхи імпорту мають бути з розширенням.
+const tmp = mkdtempSync(join(tmpdir(), "vershky-smoke-"));
+for (const f of ["stats.ts", "format.ts", "scan.ts"]) {
+  writeFileSync(join(tmp, f), readFileSync(new URL(`../src/${f}`, import.meta.url), "utf8").replace(/from "\.\/(\w+)"/g, 'from "./$1.ts"'));
+}
+const { currentAwards, dayOf } = await import(pathToFileURL(join(tmp, "stats.ts")).href);
+rmSync(tmp, { recursive: true, force: true });
 
 const BASE = process.env.SMOKE_URL ?? "http://127.0.0.1:8787";
 const SECRET = "local-test-secret";
@@ -138,10 +151,23 @@ check(
 );
 check("тиждень: 7 стовпчиків", week?.labels?.length === 7 && week.group.series[0].reduce((a, b) => a + b) === 3, JSON.stringify(week?.labels));
 check(
-  "тиждень: рейтинг Олена (2 реакції), Андрій (1)",
-  JSON.stringify(week?.group?.rating) === JSON.stringify([[1, "Олена", 2, 2], [2, "Андрій", 1, 1]]),
+  "тиждень: рейтинг [отримали, повідомлення, поставили]: Олена 2/2/1, Андрій 1/1/1, Марія лише поставила 1",
+  JSON.stringify(week?.group?.rating?.map((x) => x.slice(0, 5))) === JSON.stringify([[1, "Олена", 2, 2, 1], [2, "Андрій", 1, 1, 1], [3, "Марія", 0, 0, 1]]),
   JSON.stringify(week?.group?.rating),
 );
+check("у рядку рейтингу — найчастіші отримані реакції", JSON.stringify(week?.group?.rating?.[1]?.[5]) === '[["🔥",1]]', JSON.stringify(week?.group?.rating?.[1]));
+check(
+  "Андрій поставив 1 реакцію 👍; власна реакція Олени не рахується як поставлена",
+  week?.me?.given === 1 && JSON.stringify(week.me.givenReactions) === '[["👍",1]]' && week.group.given === 3,
+  JSON.stringify({ me: week?.me, given: week?.group?.given }),
+);
+check(
+  "реакції групи: хто ставив і хто отримав",
+  JSON.stringify(week?.group?.reactions?.find((x) => x[0] === "👍")?.slice(2)) === "[[[2,1]],[[1,1]]]",
+  JSON.stringify(week?.group?.reactions),
+);
+check("на тижні по стовпчиках — хто писав найбільше", JSON.stringify(week?.group?.tops?.[0]?.flat()?.map((x) => x[0]).sort()) === "[1,1,2]" || (week?.group?.tops?.[0]?.flat()?.length ?? 0) >= 2, JSON.stringify(week?.group?.tops));
+check("імена учасників для списків", s?.names?.[1] === "Олена" && s.names[3] === "Марія", JSON.stringify(s?.names));
 check(
   "Андрій бачить себе: 1 повідомлення, 1 реакція, 2 місце з 2",
   JSON.stringify(pick(week?.me)) === '{"msgs":1,"reacts":1}' && week.me.rank === 2 && week.me.of === 2,
@@ -163,6 +189,18 @@ check(
   s?.groupWrap?.year === new Date().getFullYear() && s.groupWrap.msgs >= 3 && s.groupWrap.members >= 2 && Array.isArray(s.groupWrap.month),
   JSON.stringify(s?.groupWrap),
 );
+const post = s?.groupWrap?.posts?.[0];
+check(
+  "найзалайканіше повідомлення року: #100 Олени, 2 реакції, без тексту",
+  post?.id === 100 && post.author === 1 && post.n === 2 && post.reactions.length === 2 && !("text" in post),
+  JSON.stringify(s?.groupWrap?.posts),
+);
+check(
+  "підсумок року: топи, години доби, рекорди",
+  s?.groupWrap?.topMsgs?.[0]?.[0] === 1 && s.groupWrap.topGiven.length === 3 && s.groupWrap.hours?.reduce((a, b) => a + b) === 4 && s.groupWrap.days >= 2,
+  JSON.stringify(s?.groupWrap),
+);
+check("«Сам собі вершок»: Олена поставила реакцію на своє", JSON.stringify((s?.awards?.self ?? []).map((h) => h[0])) === "[1]", JSON.stringify(s?.awards?.self));
 
 await react(GROUP, BOB, 100, ["👍"], []);
 s = await stats(ALICE);
@@ -227,6 +265,7 @@ r = await call("/api/import", ALICE, { method: "POST", body });
 check("імпорт додав 5 нових, #102 пропущено", r.status === 200 && r.json?.added === 5 && r.json.written > 0, r.text);
 r = await call("/api/import", ALICE, { method: "POST", body });
 check("повторний імпорт нічого не додає і не пише", r.json?.added === 0 && r.json.written === 0, r.text);
+check("експорт: хто ставив реакції (з останніх), з власною", JSON.stringify(parsed.given?.map((g) => [g[0], g[1], g[2]])) === '[[1,1,"❤"],[1,2,"❤"]]', JSON.stringify(parsed.given));
 
 s = await stats(ALICE);
 const all = s?.periods?.all;
@@ -244,6 +283,12 @@ check(
   JSON.stringify(all?.group?.reactions),
 );
 check("тиждень не змінився від старої історії", s?.periods?.week?.group?.msgs === 3, JSON.stringify(s?.periods?.week?.group));
+check(
+  "поставлені з історії: Андрій 1 живу + 1 з експорту; власна Олени — ні",
+  all?.group?.rating?.find((x) => x[0] === 2)?.[4] === 2 && all.group.rating.find((x) => x[0] === 1)?.[4] === 1,
+  JSON.stringify(all?.group?.rating),
+);
+check("«Сам собі вершок» датується найпершим разом (з історії)", s?.awards?.self?.[0]?.[2] === now - 40 * DAY, JSON.stringify(s?.awards?.self));
 check("стовпчики «весь час» — по місяцях", all?.labels?.length >= 2 && all.labels.length <= 4, JSON.stringify(all?.labels));
 
 // ---------- Теми форуму ----------
@@ -305,6 +350,21 @@ check(
   JSON.stringify(tp.messages.map((m) => [m[0], m[4]])),
 );
 check("експорт без тем: тема не вказується", parseExport(EXPORT, GROUP.id).messages.every((m) => m[4] === null && m.length === 5));
+// Тема, створена до початку експорту (як «Ігрульки»): її створення у файлі немає, але на нього посилається багато відповідей.
+const OLD_TOPIC_EXPORT = {
+  ...TOPIC_EXPORT,
+  messages: [
+    TOPIC_EXPORT.messages[0],
+    ...Array.from({ length: 20 }, (_, i) => msg(800 + i, 5, "user2", "Андрій", { reply_to_message_id: i ? 799 + i : 7000 })),
+    msg(830, 5, "user3", "Марія", { reply_to_message_id: 8000 }),
+  ],
+};
+const op = parseExport(OLD_TOPIC_EXPORT, GROUP.id);
+check(
+  "експорт: стара тема (20+ відповідей на відсутнє повідомлення) — своя тема, поодинока відповідь на видалене — невідома",
+  JSON.stringify(op.oldTopics) === "[7000]" && op.messages.filter((m) => m[4] === 7000).length === 20 && op.messages.find((m) => m[0] === 830)?.[4] === null,
+  JSON.stringify({ old: op.oldTopics, m: op.messages.map((m) => [m[0], m[4]]) }),
+);
 r = await call("/api/import", ALICE, { method: "POST", body: { messages: [[1, 1, 1, null, "x"]], reactions: [], senders: [] } });
 check("неправильна тема — 400", r.status === 400, r.text);
 r = await call("/api/import", ALICE, { method: "POST", body: [...chunks(tp)][0] });
@@ -357,6 +417,10 @@ s = await stats(BOB);
 check("Марія вийшла сама — «Лівнути з бесіди»; видаленого адміном Андрія не рахуємо", JSON.stringify(holders("left")) === "[3]" && s.awards.left[0][2] === now - 30, JSON.stringify(s?.awards?.left));
 check("отримана нагорода лишається: Олена досі з вогниками, хоч Марія вже вийшла", JSON.stringify(holders("fire")) === "[1]", JSON.stringify(s?.awards?.fire));
 check("вихід з групи не рахується як повідомлення", s?.periods?.week?.group?.msgs === weekMsgs, JSON.stringify(s?.periods?.week?.group));
+await send({ message: { message_id: 962, date: now - 20, chat: GROUP, from: ALICE, new_chat_members: [CAROL, { id: 53, is_bot: true, first_name: "Бот" }] } });
+s = await stats(ALICE);
+check("Марія повернулася — «Блудний вершок»", JSON.stringify(holders("prodigal")) === "[3]" && s.awards.prodigal[0][2] === now - 20, JSON.stringify(s?.awards?.prodigal));
+check("вхід у групу не рахується як повідомлення", s?.periods?.week?.group?.msgs === weekMsgs, JSON.stringify(s?.periods?.week?.group));
 
 const LEAVE_EXPORT = {
   name: "Тестова група",
@@ -366,6 +430,8 @@ const LEAVE_EXPORT = {
     { id: 600, type: "service", date_unixtime: String(now - 65 * DAY), actor: "Новенька", actor_id: "user4", action: "remove_members", members: ["Новенька"] },
     { id: 601, type: "service", date_unixtime: String(now - 64 * DAY), actor: "Олена", actor_id: "user1", action: "remove_members", members: ["Андрій"] },
     { id: 603, type: "service", date_unixtime: String(now - 64 * DAY), actor: "Тихий", actor_id: "user5", action: "remove_members", members: ["Тихий"] },
+    { id: 604, type: "service", date_unixtime: String(now - 63 * DAY), actor: "Олена", actor_id: "user1", action: "invite_members", members: ["Новенька"] },
+    { id: 605, type: "service", date_unixtime: String(now - 62 * DAY), actor: "Тихий", actor_id: "user5", action: "join_group_by_link" },
     msg(602, 64, "user4", "Новенька", {
       reactions: [{ type: "emoji", count: 2, emoji: "🔥", recent: [{ from: "Андрій", from_id: "user2" }, { from: "Новенька", from_id: "user4" }] }],
     }),
@@ -378,6 +444,7 @@ check(
   JSON.stringify(lp.leaves),
 );
 check("експорт: 🔥 від Андрія Новенькій, власний — ні", JSON.stringify(lp.fires) === JSON.stringify([[4, 2, now - 64 * DAY]]), JSON.stringify(lp.fires));
+check("експорт: хто зайшов (додали або за посиланням)", JSON.stringify(lp.joins) === JSON.stringify([[4, now - 63 * DAY], [5, now - 62 * DAY]]), JSON.stringify(lp.joins));
 const leaveChunk = [...chunks(lp)][0];
 check("ім'я Тихого (нічого не писав) іде разом з виходом", leaveChunk.senders.some(([id, n]) => id === 5 && n === "Тихий"), JSON.stringify(leaveChunk.senders));
 r = await call("/api/import", ALICE, { method: "POST", body: { messages: [], reactions: [], senders: [], leaves: [["x", 1]] } });
@@ -391,6 +458,11 @@ check(
   "виходи з історії — «Лівнути з бесіди»: Новенька і Тихий першими, потім Марія",
   JSON.stringify((s?.awards?.left ?? []).map((h) => h[1])) === JSON.stringify(["Новенька", "Тихий", "Марія"]),
   JSON.stringify(s?.awards?.left),
+);
+check(
+  "«Блудний вершок» з історії: Новенька знову написала, Тихий зайшов за посиланням",
+  JSON.stringify((s?.awards?.prodigal ?? []).map((h) => h[1])) === JSON.stringify(["Новенька", "Тихий", "Марія"]) && s.awards.prodigal[1][2] === now - 62 * DAY,
+  JSON.stringify(s?.awards?.prodigal),
 );
 
 // ---------- Боти ----------
@@ -441,6 +513,50 @@ check(
   JSON.stringify(pick(s?.periods?.week?.me)) === '{"msgs":1,"reacts":1}' && s.periods.week.group.members === 3,
   JSON.stringify(s?.periods?.week?.me),
 );
+
+// ---------- Нагороди з перегляду повідомлень ----------
+console.log("Нагороди з перегляду повідомлень");
+{
+  const st = emptyScan();
+  // 03:00 за Києвом (UTC+2 узимку, UTC+3 улітку) за 30 днів до сьогодні.
+  const base = Math.floor((now - 30 * DAY) / DAY) * DAY;
+  const kyiv3 = [0, 1, 2].map((h) => base + h * 3600).find((t) => new Date(t * 1000).toLocaleString("en-GB", { timeZone: "Europe/Kyiv", hour: "2-digit", hour12: false }) === "03");
+  let id = 1;
+  const row = (a, d, extra = {}) => ({ id: id++, a, d, t: null, g: null, x: 0, ...extra });
+  const rows = [row(1, kyiv3 - 2 * DAY, { x: 1 })];
+  for (let i = 0; i < 30; i++) rows.push(row(7, kyiv3 + i * 60)); // 30 нічних поспіль без реакцій, після двох діб тиші
+  rows.push(row(50, kyiv3 + 1900)); // бот не перебиває монолог
+  rows.push(row(8, kyiv3 + 2000, { x: 1 }), row(8, kyiv3 + 2001, { g: "al", x: 0 }), row(8, kyiv3 + 2002, { g: "al", x: 0 }));
+  const earned = scan(st, rows, new Set([50]));
+  const got = (award) => earned.filter((e) => e[1] === award).map((e) => [e[0], e[2]]);
+  check("«Некромант»: першим написав після доби тиші", JSON.stringify(got("necro")) === JSON.stringify([[7, kyiv3]]), JSON.stringify(earned));
+  check("«Монолог» на 15-му повідомленні поспіль", JSON.stringify(got("mono")) === JSON.stringify([[7, kyiv3 + 14 * 60]]), JSON.stringify(earned));
+  check("«Голос у порожнечу» на 20-му без реакцій", JSON.stringify(got("void")) === JSON.stringify([[7, kyiv3 + 19 * 60]]), JSON.stringify(earned));
+  check("«Нічна зміна» на 30-му нічному", JSON.stringify(got("night")) === JSON.stringify([[7, kyiv3 + 29 * 60]]), JSON.stringify(earned));
+  const y = st.years[String(new Date((kyiv3 + 7200) * 1000).getUTCFullYear())];
+  check("рекорди року: монолог 30, нічні, години", y?.mono?.[0] === 7 && y.mono[1] === 30 && y.night[7] === 30 && y.hours[3] >= 30, JSON.stringify(y));
+  const again = scan(st, [row(7, kyiv3 + 4000)], new Set());
+  check("нагороду дає лише перший раз, стан зберігається між переглядами", again.length === 0 && st.cursor === id - 1, JSON.stringify({ again, cursor: st.cursor }));
+  const album = scan(emptyScan(), Array.from({ length: 25 }, (_, i) => ({ id: i + 1, a: 9, d: kyiv3 + i, t: 5, g: "one", x: 0 })), new Set());
+  check("альбом — одне повідомлення (ні монологу, ні порожнечі)", album.length === 0, JSON.stringify(album));
+
+  const today = dayOf(now);
+  const monthStart = (back) => { const d = new Date(now * 1000); return dayOf(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - back, 10) / 1000); };
+  const ghostDay = monthStart(2);
+  const ga = currentAwards(
+    [{ day: monthStart(3), author_id: 11, cnt: 5 }, { day: monthStart(1), author_id: 11, cnt: 3 }, { day: ghostDay, author_id: 12, cnt: 1 }],
+    [], [], today,
+    [{ day: ghostDay, reactor_id: 11, reaction: "❤", cnt: 20 }, { day: ghostDay, reactor_id: 12, reaction: "❤", cnt: 30 }, { day: monthStart(0), reactor_id: 13, reaction: "❤", cnt: 40 }],
+  ).filter((e) => e[1] === "ghost");
+  check("«Привид»: місяць без повідомлень, але 20+ реакцій (поточний місяць ще не рахується)", JSON.stringify(ga.map((e) => e[0])) === "[11]", JSON.stringify(ga));
+}
+
+// Живий монолог через API: 15 повідомлень поспіль у групі.
+for (let i = 0; i < 15; i++) await message(GROUP, { id: 7, is_bot: false, first_name: "Говорун" }, 2000 + i, now - 300 + i);
+s = await stats(ALICE);
+check("«Монолог» з живих повідомлень видно в нагородах", (s?.awards?.mono ?? []).some((h) => h[0] === 7 && h[1] === "Говорун"), JSON.stringify(s?.awards?.mono));
+check("«Монолог» є і в нагородах року", (s?.groupWrap?.awards ?? []).some(([a, list]) => a === "mono" && list.some((h) => h[0] === 7)), JSON.stringify(s?.groupWrap?.awards));
+check("рекорд монологу в підсумку року", s?.groupWrap?.records?.mono?.[0] === 7 && s.groupWrap.records.mono[1] >= 15, JSON.stringify(s?.groupWrap?.records));
 
 telegram.close();
 console.log(failures === 0 ? "\nУсе гаразд." : `\nПомилок: ${failures}`);

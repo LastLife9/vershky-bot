@@ -34,6 +34,12 @@ const hasMedia = (m) => Boolean(m.photo || m.file || m.media_type);
 
 /** «Загальна» тема форуму має номер 1, як у Bot API. */
 const GENERAL_TOPIC = 1;
+/**
+ * Тема, створена раніше за початок експорту: її службового повідомлення у файлі немає, але повідомлення теми однаково
+ * відповідають на нього. Відсутнє повідомлення, на яке веде стільки ланцюжків, вважаємо темою (а не старим повідомленням,
+ * на яке кілька разів відповіли).
+ */
+const MIN_TOPIC_REFS = 20;
 
 /**
  * Теми форуму. В експорті тема — це службове повідомлення topic_created (його id = номер теми),
@@ -45,9 +51,11 @@ function forumTopics(messages) {
   const colors = new Map();
   const replyTo = new Map();
   const known = new Set();
+  let edits = 0;
   for (const m of messages) {
     if (!Number.isSafeInteger(m?.id)) continue;
     known.add(m.id);
+    if (m.type === "service" && m.action === "topic_edit") edits++;
     if (m.type === "service" && m.action === "topic_created" && typeof m.title === "string" && m.title.trim()) {
       names.set(m.id, m.title.trim().slice(0, 128));
       if (Number.isSafeInteger(m.icon_color)) colors.set(m.id, m.icon_color);
@@ -56,6 +64,29 @@ function forumTopics(messages) {
     if (Number.isSafeInteger(m.reply_to_message_id) && m.reply_to_peer_id === undefined) replyTo.set(m.id, m.reply_to_message_id);
   }
   const memo = new Map();
+  // Куди веде ланцюжок відповідей і скільки ланцюжків веде до кожного відсутнього у файлі повідомлення.
+  const endMemo = new Map();
+  const chainEnd = (id) => {
+    const path = [];
+    let cur = id;
+    for (let step = 0; step < 1000 && !endMemo.has(cur); step++) {
+      const next = replyTo.get(cur);
+      if (next === undefined) break;
+      path.push(cur);
+      cur = next;
+    }
+    const end = endMemo.get(cur) ?? cur;
+    for (const p of path) endMemo.set(p, end);
+    return end;
+  };
+  const refs = new Map();
+  for (const m of messages) {
+    if (!Number.isSafeInteger(m?.id)) continue;
+    const end = chainEnd(m.id);
+    if (!known.has(end)) refs.set(end, (refs.get(end) ?? 0) + 1);
+  }
+  const oldTopics = new Set([...refs].filter(([, n]) => n >= MIN_TOPIC_REFS).map(([id]) => id));
+  const forum = names.size > 0 || edits > 0;
   // Перейменування: вони йдуть у файлі за часом, тож лишається остання назва.
   for (const m of messages) {
     if (m?.type === "service" && m.action === "topic_edit" && typeof m.new_title === "string" && m.new_title.trim()) {
@@ -64,7 +95,7 @@ function forumTopics(messages) {
     }
   }
   function topicOf(id) {
-    if (names.size === 0) return null;
+    if (!forum) return null;
     const path = [];
     let cur = id;
     let result = null;
@@ -74,8 +105,9 @@ function forumTopics(messages) {
       path.push(cur);
       const next = replyTo.get(cur);
       if (next === undefined) {
-        // Ланцюжок дійшов до повідомлення без відповіді — це «Загальна»; до видаленого — тема невідома.
-        result = known.has(cur) ? GENERAL_TOPIC : null;
+        // Ланцюжок дійшов до повідомлення без відповіді — це «Загальна»; до теми, створеної до експорту, — ця тема;
+        // до видаленого чи старого повідомлення — тема невідома.
+        result = known.has(cur) ? GENERAL_TOPIC : oldTopics.has(cur) ? cur : null;
         break;
       }
       cur = next;
@@ -83,14 +115,15 @@ function forumTopics(messages) {
     for (const p of path) memo.set(p, result);
     return result;
   }
-  return { names, colors, topicOf };
+  return { names, colors, topicOf, oldTopics };
 }
 
 /**
  * Повертає { error } або підсумок експорту:
  * { title, from, to, minId, maxId, messages: [[id, дата, автор, альбом, тема]], reactions: [[id, реакція, кількість]],
  *   senders: Map(id → ім'я), authors: [[ім'я, повідомлень]], topics: [[тема, назва, колір або null]], posts, reactionsTotal,
- *   leaves: [[хто сам вийшов, дата]], fires: [[автор, хто поставив 🔥, дата]], bots: [[id, ім'я]] }
+ *   leaves: [[хто сам вийшов, дата]], fires: [[автор, хто поставив 🔥, дата]], bots: [[id, ім'я]],
+ *   given: [[повідомлення, хто поставив, реакція, дата]], joins: [[хто зайшов, дата]], oldTopics: [теми, створені до експорту] }
  * Повідомлення ботів пропускаються.
  */
 export function parseExport(data, groupId) {
@@ -105,6 +138,8 @@ export function parseExport(data, groupId) {
   const leaves = [];
   const leavers = new Map();
   const fires = new Map();
+  const given = [];
+  const joins = [];
   let prev = null;
   let reactionsTotal = 0;
 
@@ -118,7 +153,26 @@ export function parseExport(data, groupId) {
     if (id !== null && id > 0) bots.set(id, (typeof m.from === "string" && m.from.trim()) || "Бот");
   }
 
+  // Імена учасників — щоб знайти, кого додали в групу (в експорті додані записані лише іменами).
+  const byName = new Map();
   for (const m of chat.messages) {
+    const id = m?.type === "message" ? authorId(m.from_id) : null;
+    if (id !== null && id > 0 && typeof m.from === "string" && m.from.trim()) {
+      const name = m.from.trim();
+      byName.set(name, byName.has(name) && byName.get(name) !== id ? null : id);
+    }
+  }
+
+  for (const m of chat.messages) {
+    // Хтось зайшов у групу: сам за посиланням або його додали. Для нагороди «Блудний вершок».
+    if (m?.type === "service" && (m.action === "invite_members" || m.action === "join_group_by_link")) {
+      const date = Number(m.date_unixtime) || Math.floor(Date.parse(m.date) / 1000);
+      const who = m.action === "join_group_by_link" ? [authorId(m.actor_id)]
+        : (Array.isArray(m.members) ? m.members : []).map((n) =>
+          typeof n === "string" && n === m.actor ? authorId(m.actor_id) : typeof n === "string" ? byName.get(n.trim()) ?? null : null);
+      for (const user of who) if (user !== null && user > 0 && !bots.has(user) && Number.isSafeInteger(date)) joins.push([user, date]);
+      continue;
+    }
     // Хтось сам вийшов з групи: в експорті це remove_members, де виключений — сам автор дії
     // (коли видаляє адмін, автор дії — адмін). Для нагороди «Лівнути з бесіди».
     if (m?.type === "service" && m.action === "remove_members" && Array.isArray(m.members) &&
@@ -156,6 +210,15 @@ export function parseExport(data, groupId) {
       // Реакції на власні повідомлення не рахуються (видно лише серед останніх, хто реагував).
       if (Array.isArray(r.recent) && r.recent.some((x) => x?.from_id === m.from_id)) cnt -= 1;
       if (key && cnt > 0) byKey.set(key, (byKey.get(key) ?? 0) + cnt);
+      // Хто ставив (лише останні до трьох): для «Поставили», «хто ставив» і «Сам собі вершок».
+      if (key && Array.isArray(r.recent)) {
+        for (const x of r.recent) {
+          const reactor = authorId(x?.from_id);
+          if (reactor === null || reactor <= 0 || bots.has(reactor)) continue;
+          const when = Number(x.date_unixtime) || Math.floor(Date.parse(x.date) / 1000) || date;
+          given.push([m.id, reactor, key, Number.isSafeInteger(when) ? when : date]);
+        }
+      }
       // Хто саме поставив 🔥, видно лише серед останніх: для нагороди «Вогники від усіх».
       if (key === "🔥" && author > 0 && Array.isArray(r.recent)) {
         for (const x of r.recent) {
@@ -192,16 +255,24 @@ export function parseExport(data, groupId) {
     leaves,
     leavers,
     fires: [...fires.values()],
+    given,
+    joins,
+    oldTopics: [...forum.oldTopics],
     bots: [...bots].map(([id, name]) => [id, name.slice(0, 200)]),
   };
 }
 
-/** Ділить підсумок на запити до /api/import. Альбом не розривається між частинами; теми, виходи, вогники й боти — у першій частині. */
+/** Ділить підсумок на запити до /api/import. Альбом не розривається між частинами; теми, виходи, входи, вогники й боти — у першій частині. */
 export function* chunks(parsed, size = 400) {
   const reactionsById = new Map();
   for (const r of parsed.reactions) {
     if (!reactionsById.has(r[0])) reactionsById.set(r[0], []);
     reactionsById.get(r[0]).push(r);
+  }
+  const givenById = new Map();
+  for (const g of parsed.given ?? []) {
+    if (!givenById.has(g[0])) givenById.set(g[0], []);
+    givenById.get(g[0]).push(g);
   }
   let i = 0;
   while (i < parsed.messages.length) {
@@ -222,6 +293,8 @@ export function* chunks(parsed, size = 400) {
       leaves: first ? (parsed.leaves ?? []).slice(0, 5000) : [],
       fires: first ? (parsed.fires ?? []).slice(0, 20000) : [],
       bots: first ? (parsed.bots ?? []).slice(0, 100) : [],
+      given: messages.flatMap((m) => givenById.get(m[0]) ?? []),
+      joins: first ? (parsed.joins ?? []).slice(0, 5000) : [],
     };
     i = end;
   }

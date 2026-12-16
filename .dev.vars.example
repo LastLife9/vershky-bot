@@ -10,3 +10,5 @@ TELEGRAM_API=http://127.0.0.1:8790
 STATS_CACHE_MS=0
 # Локально Mini App відкривають усі учасники (у wrangler.jsonc може бути "admins").
 APP_ACCESS=members
+# Локально нагороди з перегляду повідомлень рахуються одразу, без затримки на реакції.
+SCAN_LAG_S=0

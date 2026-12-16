@@ -1,6 +1,7 @@
 import {
   loadChatStats,
   migrateChat,
+  recordJoin,
   recordLeave,
   recordMessage,
   recordReaction,
@@ -38,6 +39,8 @@ export interface Env {
   TELEGRAM_API?: string;
   /** Скільки мілісекунд Mini App бере статистику з кешу (типово 60000; у тестах 0). */
   STATS_CACHE_MS?: string;
+  /** Через скільки секунд після повідомлення його переглядають для нагород (типово 43200; у тестах 0). */
+  SCAN_LAG_S?: string;
 }
 
 const COMMANDS = new Set(["start", "help", "stats", "me"]);
@@ -141,6 +144,15 @@ async function handleMessage(msg: Message, env: Env): Promise<WebhookReply | nul
   if (left) {
     if (!left.is_bot && msg.from?.id === left.id) {
       await recordLeave(env.DB, msg.chat, { id: left.id, name: userName(left), username: left.username }, msg.date);
+    }
+    return null;
+  }
+
+  // Хтось зайшов у групу (сам чи його додали) — для нагороди «Блудний вершок». Як повідомлення не рахується.
+  const joined = msg.new_chat_members as User[] | undefined;
+  if (Array.isArray(joined)) {
+    for (const u of joined) {
+      if (!u.is_bot) await recordJoin(env.DB, msg.chat, { id: u.id, name: userName(u), username: u.username }, msg.date);
     }
     return null;
   }
