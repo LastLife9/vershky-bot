@@ -62,4 +62,17 @@ FROM (
 )
 GROUP BY 1, 2, 3, 4;
 
+DELETE FROM day_topics;
+
+INSERT INTO day_topics (chat_id, day, topic_id, author_id, cnt)
+SELECT m.chat_id, (m.date + 7200) / 86400, m.topic_id, m.author_id, COUNT(*)
+FROM messages m
+WHERE m.topic_id IS NOT NULL
+  AND (m.media_group_id IS NULL
+   OR m.message_id = (
+     SELECT MIN(x.message_id) FROM messages x
+     WHERE x.chat_id = m.chat_id AND x.media_group_id = m.media_group_id AND x.topic_id IS NOT NULL
+   ))
+GROUP BY 1, 2, 3, 4;
+
 DELETE FROM stats_cache;

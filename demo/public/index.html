@@ -81,8 +81,7 @@ p{margin:0}
 @keyframes pop{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:none}}
 @keyframes wobble{0%,100%{transform:rotate(0)}8%{transform:rotate(-14deg)}16%{transform:rotate(10deg)}24%{transform:rotate(-5deg)}32%{transform:rotate(0)}}
 .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
-.kpi{background:var(--card);border:0.5px solid var(--border);border-radius:18px;padding:11px 12px;cursor:pointer;box-shadow:var(--shadow);transition:transform .15s}
-.kpi:active{transform:scale(.97)}
+.kpi{background:var(--card);border:0.5px solid var(--border);border-radius:18px;padding:11px 12px;box-shadow:var(--shadow)}
 .kpi .l{font-size:12px;color:var(--muted)}
 .kpi .v{font-size:25px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.25;white-space:nowrap}
 .kpi .d{font-size:12px;font-weight:700;min-height:17px}
@@ -90,7 +89,6 @@ p{margin:0}
 .sec{display:flex;align-items:center;gap:6px;font-size:17px;font-weight:800;margin:24px 0 10px}
 .sec-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:24px 0 10px}
 .sec-row .sec{margin:0}
-.i{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--muted);background:transparent;color:var(--muted);font:600 12px/1 Georgia,serif;font-style:italic;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;flex:none}
 .toggle{display:flex;gap:2px;background:var(--soft);border-radius:999px;padding:3px;flex:none}
 .toggle button{font-size:12px;font-weight:700;border:none;border-radius:999px;padding:5px 9px;background:none;color:var(--muted);cursor:pointer;display:flex;align-items:center;gap:4px;transition:background .25s,color .25s,box-shadow .25s}
 .toggle button.on{background:var(--thumb);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.1)}
@@ -116,6 +114,12 @@ p{margin:0}
 .prow .rk{width:28px;display:flex;justify-content:center;flex:none;color:var(--muted)}
 .prow .nm{display:flex;justify-content:space-between;gap:8px}
 .prow .nm span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.trow{display:flex;align-items:flex-start;gap:10px;padding:6px 0}
+.trow .nm{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.trow .nm span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.ti{width:24px;height:24px;flex:none;margin-top:-2px}
+.ti.gen{display:inline-flex;align-items:center;justify-content:center;border-radius:8px;background:var(--soft);color:var(--muted);font-weight:800;font-size:14px}
+.tm{font-size:12px;color:var(--muted);margin-top:5px}
 
 /* ---------- Кнопки, налаштування, стан ---------- */
 .btn{width:100%;font-size:15px;font-weight:700;padding:13px;border-radius:14px;border:none;cursor:pointer;transition:transform .15s,opacity .2s}
@@ -207,36 +211,38 @@ p{margin:0}
         <div class="ava display" id="ava"></div>
         <div style="flex:1;min-width:0">
           <p style="font-size:16px;font-weight:700"><span id="meName"></span> <span class="muted" style="font-weight:400">· ви</span></p>
-          <p class="muted" style="font-size:13px"><span id="rank"></span><span id="cream" class="chip hidden" data-info="rating" style="cursor:pointer">у вершках</span></p>
+          <p class="muted" style="font-size:13px"><span id="rank"></span><span id="cream" class="chip hidden">у вершках</span></p>
         </div>
         <span class="medal" id="medal"></span>
       </div>
       <div class="kpis">
-        <div class="kpi" data-info="delta"><p class="l">Повідомлення</p><p class="v display" id="k1">0</p><p class="d" id="d1"></p></div>
-        <div class="kpi" data-info="delta"><p class="l">Реакції</p><p class="v display" id="k2">0</p><p class="d" id="d2"></p></div>
-        <div class="kpi" data-info="delta"><p class="l">Середнє</p><p class="v display" id="k3">0</p><p class="d" id="d3"></p></div>
+        <div class="kpi"><p class="l">Повідомлення</p><p class="v display" id="k1">0</p><p class="d" id="d1"></p></div>
+        <div class="kpi"><p class="l">Реакції</p><p class="v display" id="k2">0</p><p class="d" id="d2"></p></div>
+        <div class="kpi"><p class="l">Середнє</p><p class="v display" id="k3">0</p><p class="d" id="d3"></p></div>
       </div>
-      <div class="sec-row"><p class="sec">Активність <button class="i" data-info="act" aria-label="Що показує графік">i</button></p>
+      <div class="sec-row"><p class="sec">Активність</p>
         <div class="toggle" data-for="me"><button data-m="msgs" class="on"><i style="background:var(--msg)"></i>Повідомлення</button><button data-m="reacts"><i style="background:var(--rea)"></i>Реакції</button></div></div>
       <div class="card chart"><canvas id="c1" role="img" aria-label="Ваша активність по періодах"></canvas></div>
+      <div id="meTopics" class="hidden"><p class="sec">Мої теми</p><div class="card" id="t1"></div></div>
       <p class="sec">Отримані реакції</p>
       <div class="card" id="r1"></div>
     </section>
 
     <section id="tab-ch" class="hidden">
       <div class="kpis" style="margin-top:0">
-        <div class="kpi" data-info="delta"><p class="l">Повідомлення</p><p class="v display" id="ck1">0</p><p class="d" id="cd1"></p></div>
-        <div class="kpi" data-info="delta"><p class="l">Реакції</p><p class="v display" id="ck2">0</p><p class="d" id="cd2"></p></div>
-        <div class="kpi" data-info="delta"><p class="l">Учасники</p><p class="v display" id="ck3">0</p><p class="d" id="cd3"></p></div>
+        <div class="kpi"><p class="l">Повідомлення</p><p class="v display" id="ck1">0</p><p class="d" id="cd1"></p></div>
+        <div class="kpi"><p class="l">Реакції</p><p class="v display" id="ck2">0</p><p class="d" id="cd2"></p></div>
+        <div class="kpi"><p class="l">Учасники</p><p class="v display" id="ck3">0</p><p class="d" id="cd3"></p></div>
       </div>
-      <div class="sec-row"><p class="sec">Активність <button class="i" data-info="act" aria-label="Що показує графік">i</button></p>
+      <div class="sec-row"><p class="sec">Активність</p>
         <div class="toggle" data-for="ch"><button data-m="msgs" class="on"><i style="background:var(--msg)"></i>Повідомлення</button><button data-m="reacts"><i style="background:var(--rea)"></i>Реакції</button></div></div>
       <div class="card chart"><canvas id="c2" role="img" aria-label="Активність групи по періодах"></canvas></div>
-      <p class="sec">Рейтинг учасників <button class="i" data-info="rating" aria-label="Як рахується рейтинг">i</button></p>
+      <p class="sec">Рейтинг учасників</p>
       <div id="board"></div>
+      <div id="chTopics" class="hidden"><p class="sec">Теми</p><div class="card" id="t2"></div></div>
       <p class="sec">Реакції групи</p>
       <div class="card" id="r2"></div>
-      <p class="sec">Активні дні <button class="i" data-info="days" aria-label="Що показує графік">i</button></p>
+      <p class="sec">Активні дні</p>
       <div class="card chart small"><canvas id="c3" role="img" aria-label="Кількість повідомлень за днями тижня"></canvas></div>
     </section>
 
@@ -245,7 +251,7 @@ p{margin:0}
         <button class="icon-btn" id="back" aria-label="Назад" style="background:var(--soft);color:var(--text)">←</button>
         <p style="font-size:18px;font-weight:800">Налаштування</p>
       </div>
-      <p class="sec">Імпорт історії <button class="i" data-info="import" aria-label="Як імпортувати історію">i</button></p>
+      <p class="sec">Імпорт історії</p>
       <div id="pick">
         <button class="btn ghost" id="pickBtn">📄 Обрати файл</button>
         <input type="file" id="file" accept=".json,application/json" class="hidden">
@@ -256,9 +262,10 @@ p{margin:0}
           <div class="kv"><span class="muted">Період</span><span class="num" id="pvPeriod"></span></div>
           <div class="kv"><span class="muted">Повідомлень</span><span class="num" id="pvPosts"></span></div>
           <div class="kv"><span class="muted">Реакцій</span><span class="num" id="pvReacts"></span></div>
+          <div class="kv hidden" id="topicsRow"><span class="muted">Теми</span><span class="num" id="pvTopics"></span></div>
           <div class="kv" style="cursor:pointer" id="authorsRow"><span class="muted">Учасники</span><span><span id="pvAuthors"></span> <span id="chev" class="muted">›</span></span></div>
           <div id="authors" class="hidden"></div>
-          <div class="kv"><span class="muted" style="display:flex;align-items:center;gap:6px">Пропустимо <button class="i" data-info="skip" aria-label="Що пропустимо">i</button></span><span class="num" id="pvSkip"></span></div>
+          <div class="kv"><span class="muted">Пропустимо</span><span class="num" id="pvSkip"></span></div>
         </div>
         <div id="progress" class="hidden" style="margin-top:14px">
           <div style="display:flex;justify-content:space-between;gap:10px;font-size:14px;margin-bottom:6px"><span id="pLabel">Імпортуємо…</span><span class="num" id="pNum">0%</span></div>
@@ -298,13 +305,6 @@ p{margin:0}
 /** Розбір експорту потрібен лише адміну під час імпорту: вантажимо його тоді, щоб збій цього файлу не блокував статистику. */
 const importer=()=>import('./import.js');
 
-const INFO={
- act:['Активність','<p>Стовпчики — скільки повідомлень або реакцій було в кожному проміжку. Перемикач над графіком змінює, що показано.</p><p class="muted">Тиждень — по днях, місяць — по тижнях, весь час — по місяцях. Реакції записуються на дату повідомлення.</p>'],
- rating:['Рейтинг учасників','<p>Учасники впорядковані за кількістю реакцій на їхні повідомлення за вибраний період.</p><p>Кремовий шар угорі — «вершки»: найкращі 13% учасників, як у назві групи. Вишенька — у першого місця.</p><p class="muted">Реакції на власні повідомлення не рахуються.</p>'],
- days:['Активні дні','<p>Скільки повідомлень написали в кожен день тижня за вибраний період. Найактивніший день виділено.</p>'],
- import:['Імпорт історії','<ol><li>Відкрийте групу в Telegram Desktop на комп\'ютері</li><li>Меню ⋮ → «Експорт історії чату»</li><li>Формат JSON, фото й відео можна вимкнути</li><li>Оберіть тут файл result.json</li></ol><p class="muted">Повторний імпорт нічого не задвоїть. Велику історію база приймає частинами: якщо денний ліміт вичерпано, наступного дня оберіть той самий файл — імпорт продовжиться.</p>'],
- delta:['Порівняння','<p>Стрілка під числом — зміна порівняно з попереднім таким самим періодом: тиждень з минулим тижнем, місяць з попередніми 4 тижнями.</p><p class="muted">«Середнє» — скільки реакцій припадає на одне повідомлення. За «весь час» порівняння немає.</p>'],
- skip:['Що пропустимо','<p>Повідомлення, які вже є в статистиці: бот записав їх сам, і його дані свіжіші за експорт.</p>']};
 const MONTHS=['січ','лют','бер','кві','тра','чер','лип','сер','вер','жов','лис','гру'];
 /** Картки року: ваніль, карамель, полуниця, шоколад. */
 const SLIDES=[
@@ -394,6 +394,12 @@ function replay(sec){if(RM)return;sec.querySelectorAll('canvas').forEach(cv=>{co
 
 const bars=(list,color)=>{if(!list.length)return '<p class="empty">Поки немає</p>';const mx=list[0][1]||1;
  return list.map(([e,n])=>`<div class="row"><span style="width:26px;font-size:19px;text-align:center">${esc(emo(e))}</span><div class="bar"><i data-w="${n/mx*100}" style="background:${color}"></i></div><span class="num" style="min-width:44px;text-align:right;font-weight:600">${fmt(n)}</span></div>`).join('')};
+/** Значок теми: у «Загальної» — решітка, в інших — бульбашка кольору теми з Telegram (поки колір невідомий — один з кольорів Telegram за номером теми). */
+const TOPIC_COLORS=[0x6fb9f0,0xffd67e,0xcb86db,0x8eee98,0xff93b2,0xfb6f5f];
+const topicIcon=(id,color)=>id===1?'<span class="ti gen" aria-hidden="true">#</span>':`<svg class="ti" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5c4.4 0 8 2.9 8 6.6s-3.6 6.6-8 6.6c-.9 0-1.8-.1-2.6-.4L3.3 17.5l1.1-3.4C2.9 12.9 2 11.1 2 9.1 2 5.4 5.6 2.5 10 2.5z" fill="#${(Number.isInteger(color)?color:TOPIC_COLORS[id%6]).toString(16).padStart(6,'0')}"/></svg>`;
+const topicRows=(list,group)=>{if(!list.length)return '<p class="empty">Поки немає</p>';const mx=list[0][2]||1;
+ return list.map(t=>{const [id,name,n]=t,color=group?t[4]:t[3];
+  return `<div class="trow">${topicIcon(id,color)}<div style="flex:1;min-width:0"><div class="nm"><span>${esc(name)}</span><span class="num" style="font-weight:700">${fmt(n)}</span></div><div class="bar" style="margin-top:6px"><i data-w="${n/mx*100}" style="background:var(--msg)"></i></div>${group?`<p class="tm">${fmt(t[3])} ${plural(t[3],'учасник','учасники','учасників')}</p>`:''}</div></div>`}).join('')};
 const dlt=(id,v,abs)=>{const e=$(id);e.className='d';if(v==null){e.textContent='';return}
  if(v===0){e.textContent='=';e.classList.add('muted');return}
  e.textContent=(v>0?'↑ ':'↓ ')+fmt(Math.abs(v))+(abs?'':'%');e.classList.add(v>0?'up':'down')};
@@ -415,6 +421,8 @@ function render(){
  dlt('cd1',gd[0]);dlt('cd2',gd[1]);dlt('cd3',gd[2],true);
  setChart(charts.c2,P.labels,g.series[metric.ch==='msgs'?0:1],metric.ch);
  renderBoard(g);
+ $('meTopics').classList.toggle('hidden',!DATA.forum);$('chTopics').classList.toggle('hidden',!DATA.forum);
+ if(DATA.forum){$('t1').innerHTML=topicRows(m&&m.topics||[],false);grow($('t1'));$('t2').innerHTML=topicRows(g.topics||[],true);grow($('t2'))}
  $('r2').innerHTML=bars(g.reactions,'var(--rea)');grow($('r2'));
  const wmax=Math.max(...g.weekdays);
  setChart(charts.c3,['Пн','Вт','Ср','Чт','Пт','Сб','Нд'],g.weekdays,'msgs',g.weekdays.map(v=>v===wmax&&v>0?css('--msg'):css('--other')));
@@ -441,7 +449,6 @@ function view(v){const set=v==='set';if(tg){set?tg.BackButton.show():tg.BackButt
 function sheet(title,html,btn){$('sTitle').textContent=title;$('sBody').innerHTML=html;$('sClose').textContent=btn||'Зрозуміло';$('overlay').classList.add('open')}
 const sheetOpen=()=>$('overlay').classList.contains('open');
 const closeSheet=()=>$('overlay').classList.remove('open');
-function info(k){sheet(INFO[k][0],INFO[k][1])}
 
 // ---------- «Ваш рік у Вершках» ----------
 let WRAP=[],si=0;
@@ -525,6 +532,7 @@ $('file').onchange=async()=>{
  $('pvChat').innerHTML=`${esc(parsed.title||DATA.chat.title||'')} <span class="ok">✓</span>`;
  $('pvPeriod').textContent=`${monthYear(parsed.from)} — ${monthYear(parsed.to)}`;
  $('pvPosts').textContent=fmt(parsed.posts);$('pvReacts').textContent=fmt(parsed.reactionsTotal);$('pvAuthors').textContent=fmt(parsed.authors.length);
+ $('topicsRow').classList.toggle('hidden',!parsed.topics.length);$('pvTopics').textContent=fmt(parsed.topics.length);
  $('authors').innerHTML=parsed.authors.slice(0,50).map(([n,c])=>`<div class="kv" style="padding-left:12px"><span>${esc(n)}</span><span class="muted num">${fmt(c)}</span></div>`).join('');
  $('pvSkip').textContent='…';
  $('pick').classList.add('hidden');$('preview').classList.remove('hidden');
@@ -552,7 +560,6 @@ $('importBtn').onclick=async()=>{
 };
 
 // ---------- Запуск ----------
-document.querySelectorAll('[data-info]').forEach(b=>b.onclick=e=>{e.stopPropagation();info(b.dataset.info)});
 $('sClose').onclick=closeSheet;
 $('overlay').onclick=e=>{if(e.target.id==='overlay')closeSheet()};
 document.querySelectorAll('#periods button').forEach(b=>b.onclick=()=>{if(b.dataset.p===period)return;haptic();period=b.dataset.p;

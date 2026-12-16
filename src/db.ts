@@ -30,7 +30,36 @@ function upsertChat(db: D1Database, chat: Chat, date: number): D1PreparedStateme
     .bind(chat.id, chatName(chat), chat.type, date);
 }
 
-/** Запам'ятовує, хто автор повідомлення. Повторний виклик для того самого повідомлення нічого не змінює. */
+/** Назва й колір теми форуму. Пише в базу лише тоді, коли щось змінилося. */
+export interface TopicInfo {
+  id: number;
+  /** Без назви (наприклад, змінили лише значок) — назва в базі лишається. */
+  name?: string;
+  iconColor?: number;
+}
+
+function upsertTopic(db: D1Database, chatId: number, topic: TopicInfo, date: number): D1PreparedStatement {
+  return db
+    .prepare(
+      `INSERT INTO topics (chat_id, topic_id, name, icon_color, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)
+       ON CONFLICT (chat_id, topic_id) DO UPDATE SET
+         name = excluded.name, icon_color = COALESCE(excluded.icon_color, topics.icon_color), updated_at = excluded.updated_at
+       WHERE topics.name IS NOT excluded.name
+          OR (excluded.icon_color IS NOT NULL AND topics.icon_color IS NOT excluded.icon_color)`,
+    )
+    .bind(chatId, topic.id, topic.name, topic.iconColor ?? null, date);
+}
+
+/** Тема створена чи перейменована. */
+export async function recordTopic(db: D1Database, chatId: number, topic: TopicInfo, date: number): Promise<void> {
+  if (!topic.name) return;
+  await upsertTopic(db, chatId, topic, date).run();
+}
+
+/**
+ * Запам'ятовує, хто автор повідомлення і в якій темі воно написане.
+ * Повторний виклик для того самого повідомлення нічого не змінює.
+ */
 export async function recordMessage(
   db: D1Database,
   chat: Chat,
@@ -38,17 +67,33 @@ export async function recordMessage(
   author: Sender,
   date: number,
   mediaGroupId?: string,
+  topicId?: number | null,
+  topic?: TopicInfo | null,
 ): Promise<void> {
-  await db.batch([
+  const statements = [
     upsertChat(db, chat, date),
     upsertSender(db, author, date),
     db
       .prepare(
-        `INSERT OR IGNORE INTO messages (chat_id, message_id, author_id, date, media_group_id)
-         VALUES (?1, ?2, ?3, ?4, ?5)`,
+        `INSERT OR IGNORE INTO messages (chat_id, message_id, author_id, date, media_group_id, topic_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)`,
       )
-      .bind(chat.id, messageId, author.id, date, mediaGroupId ?? null),
-  ]);
+      .bind(chat.id, messageId, author.id, date, mediaGroupId ?? null, topicId ?? null),
+  ];
+  // Посилання на перше повідомлення теми завжди несе початкову назву, тож назву беремо лише для невідомої теми:
+  // перейменування приходять окремим службовим повідомленням (recordTopic). Колір дописуємо темам з імпорту, де його немає.
+  if (topic?.name) {
+    statements.push(
+      db
+        .prepare(
+          `INSERT INTO topics (chat_id, topic_id, name, icon_color, updated_at) VALUES (?1, ?2, ?3, ?4, ?5)
+           ON CONFLICT (chat_id, topic_id) DO UPDATE SET icon_color = excluded.icon_color
+           WHERE topics.icon_color IS NULL AND excluded.icon_color IS NOT NULL`,
+        )
+        .bind(chat.id, topic.id, topic.name, topic.iconColor ?? null, date),
+    );
+  }
+  await db.batch(statements);
 }
 
 /**

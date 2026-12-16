@@ -4,6 +4,7 @@ import {
   recordMessage,
   recordReaction,
   recordReactionCount,
+  recordTopic,
   type AuthorStats,
   type Sender,
 } from "./db";
@@ -117,14 +118,39 @@ async function handleMessage(msg: Message, env: Env): Promise<WebhookReply | nul
     return null;
   }
 
+  // Створення й перейменування теми — службові повідомлення: їх не рахуємо, лише запам'ятовуємо назву.
+  if (msg.forum_topic_created || msg.forum_topic_edited) {
+    const topicId = topicOf(msg);
+    const info = msg.forum_topic_created ?? msg.forum_topic_edited;
+    if (topicId !== null && info) {
+      const color = msg.forum_topic_created?.icon_color;
+      await recordTopic(env.DB, msg.chat.id, { id: topicId, name: info.name, iconColor: color }, msg.date);
+    }
+    return null;
+  }
+
   // Автоматичні пересилання з прив'язаного каналу — це пости каналу, а не повідомлення учасників.
   if (msg.is_automatic_forward || isServiceMessage(msg)) return null;
 
   const author = messageAuthor(msg);
   if (!author) return null;
 
-  await recordMessage(env.DB, msg.chat, msg.message_id, author, msg.date, msg.media_group_id);
+  const topicId = topicOf(msg);
+  // Повідомлення теми, яке ні на що не відповідає, посилається на її перше повідомлення з назвою.
+  const created = msg.reply_to_message?.forum_topic_created;
+  const topic = topicId !== null && created ? { id: topicId, name: created.name, iconColor: created.icon_color } : null;
+  await recordMessage(env.DB, msg.chat, msg.message_id, author, msg.date, msg.media_group_id, topicId, topic);
   return null;
+}
+
+/** Номер «Загальної» теми форуму: у Bot API повідомлення в ній не мають message_thread_id. */
+const GENERAL_TOPIC = 1;
+
+/** Тема форуму, у якій написано повідомлення; null — група без тем. */
+function topicOf(msg: Message): number | null {
+  if (msg.is_topic_message && msg.message_thread_id) return msg.message_thread_id;
+  if (msg.forum_topic_created) return msg.message_thread_id ?? msg.message_id;
+  return msg.chat.is_forum ? GENERAL_TOPIC : null;
 }
 
 async function runCommand(command: string, msg: Message, env: Env, inGroup: boolean): Promise<string> {

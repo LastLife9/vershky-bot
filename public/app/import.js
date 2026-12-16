@@ -32,10 +32,64 @@ function reactionKey(r) {
 
 const hasMedia = (m) => Boolean(m.photo || m.file || m.media_type);
 
+/** «Загальна» тема форуму має номер 1, як у Bot API. */
+const GENERAL_TOPIC = 1;
+
+/**
+ * Теми форуму. В експорті тема — це службове повідомлення topic_created (його id = номер теми),
+ * а повідомлення теми відповідають або на нього, або на інше повідомлення тієї ж теми.
+ * Повертає { names: Map(тема → назва), colors: Map(тема → колір), topicOf(id) → тема | null }; без тем у чаті topicOf завжди дає null.
+ */
+function forumTopics(messages) {
+  const names = new Map();
+  const colors = new Map();
+  const replyTo = new Map();
+  const known = new Set();
+  for (const m of messages) {
+    if (!Number.isSafeInteger(m?.id)) continue;
+    known.add(m.id);
+    if (m.type === "service" && m.action === "topic_created" && typeof m.title === "string" && m.title.trim()) {
+      names.set(m.id, m.title.trim().slice(0, 128));
+      if (Number.isSafeInteger(m.icon_color)) colors.set(m.id, m.icon_color);
+    }
+    // Відповідь на повідомлення з іншого чату теми не визначає.
+    if (Number.isSafeInteger(m.reply_to_message_id) && m.reply_to_peer_id === undefined) replyTo.set(m.id, m.reply_to_message_id);
+  }
+  const memo = new Map();
+  // Перейменування: вони йдуть у файлі за часом, тож лишається остання назва.
+  for (const m of messages) {
+    if (m?.type === "service" && m.action === "topic_edit" && typeof m.new_title === "string" && m.new_title.trim()) {
+      const topic = topicOf(m.id);
+      if (topic !== null && topic !== GENERAL_TOPIC) names.set(topic, m.new_title.trim().slice(0, 128));
+    }
+  }
+  function topicOf(id) {
+    if (names.size === 0) return null;
+    const path = [];
+    let cur = id;
+    let result = null;
+    for (let step = 0; step < 1000; step++) {
+      if (names.has(cur)) { result = cur; break; }
+      if (memo.has(cur)) { result = memo.get(cur); break; }
+      path.push(cur);
+      const next = replyTo.get(cur);
+      if (next === undefined) {
+        // Ланцюжок дійшов до повідомлення без відповіді — це «Загальна»; до видаленого — тема невідома.
+        result = known.has(cur) ? GENERAL_TOPIC : null;
+        break;
+      }
+      cur = next;
+    }
+    for (const p of path) memo.set(p, result);
+    return result;
+  }
+  return { names, colors, topicOf };
+}
+
 /**
  * Повертає { error } або підсумок експорту:
- * { title, from, to, minId, maxId, messages: [[id, дата, автор, альбом]], reactions: [[id, реакція, кількість]],
- *   senders: Map(id → ім'я), authors: [[ім'я, повідомлень]], posts, reactionsTotal }
+ * { title, from, to, minId, maxId, messages: [[id, дата, автор, альбом, тема]], reactions: [[id, реакція, кількість]],
+ *   senders: Map(id → ім'я), authors: [[ім'я, повідомлень]], topics: [[тема, назва, колір або null]], posts, reactionsTotal }
  */
 export function parseExport(data, groupId) {
   const { chat, title } = findChat(data, groupId);
@@ -45,6 +99,7 @@ export function parseExport(data, groupId) {
   const reactions = [];
   const senders = new Map();
   const posts = new Map();
+  const forum = forumTopics(chat.messages);
   let prev = null;
   let reactionsTotal = 0;
 
@@ -56,7 +111,7 @@ export function parseExport(data, groupId) {
     senders.set(author, (typeof m.from === "string" && m.from.trim()) || "Видалений акаунт");
 
     // В експорті немає media_group_id: альбом — це кілька медіа від одного автора з однаковим часом.
-    const record = [m.id, date, author, null];
+    const record = [m.id, date, author, null, forum.topicOf(m.id)];
     const media = hasMedia(m);
     if (media && prev && prev.media && prev.author === author && prev.date === date) {
       prev.record[3] ??= `import:${prev.record[0]}`;
@@ -93,12 +148,13 @@ export function parseExport(data, groupId) {
     reactions,
     senders,
     authors: [...posts.entries()].map(([id, n]) => [senders.get(id), n]).sort((a, b) => b[1] - a[1]),
+    topics: [...forum.names.entries()].map(([id, name]) => [id, name, forum.colors.get(id) ?? null]),
     posts: [...posts.values()].reduce((a, b) => a + b, 0),
     reactionsTotal,
   };
 }
 
-/** Ділить підсумок на запити до /api/import. Альбом не розривається між частинами. */
+/** Ділить підсумок на запити до /api/import. Альбом не розривається між частинами; назви тем ідуть у кожній частині. */
 export function* chunks(parsed, size = 400) {
   const reactionsById = new Map();
   for (const r of parsed.reactions) {
@@ -116,6 +172,7 @@ export function* chunks(parsed, size = 400) {
       messages,
       reactions: messages.flatMap((m) => reactionsById.get(m[0]) ?? []),
       senders: [...authors].map((id) => [id, parsed.senders.get(id).slice(0, 200)]),
+      topics: (parsed.topics ?? []).slice(0, 500),
     };
     i = end;
   }

@@ -2,7 +2,16 @@
 // Кожен запит підписаний Telegram (initData), а доступ мають лише учасники групи GROUP_ID.
 import type { Env } from "./bot";
 import { userName } from "./format";
-import { buildModel, dayOf, viewFor, type DayMessageRow, type DayReactionRow, type Model } from "./stats";
+import {
+  buildModel,
+  dayOf,
+  viewFor,
+  type DayMessageRow,
+  type DayReactionRow,
+  type DayTopicRow,
+  type Model,
+  type TopicRow,
+} from "./stats";
 import type { User } from "./telegram";
 
 const CACHE_MS = 60_000;
@@ -145,17 +154,26 @@ async function loadModel(env: Env, chatId: number): Promise<Model> {
     if (model.today === today) return model;
   }
 
-  const [msgs, reacts, senders] = await env.DB.batch([
+  const [msgs, reacts, senders, topicDays, topics] = await env.DB.batch([
     env.DB.prepare(`SELECT day, author_id, cnt FROM day_messages WHERE chat_id = ?1 AND cnt > 0`).bind(chatId),
     env.DB.prepare(`SELECT day, author_id, reaction, cnt FROM day_reactions WHERE chat_id = ?1 AND cnt > 0`).bind(chatId),
     env.DB.prepare(
       `SELECT id, name FROM senders WHERE id IN (SELECT DISTINCT author_id FROM day_messages WHERE chat_id = ?1)`,
     ).bind(chatId),
+    env.DB.prepare(`SELECT day, topic_id, author_id, cnt FROM day_topics WHERE chat_id = ?1 AND cnt > 0`).bind(chatId),
+    env.DB.prepare(`SELECT topic_id, name, icon_color FROM topics WHERE chat_id = ?1`).bind(chatId),
   ]);
   const names: Record<string, string> = {};
   for (const s of senders.results as Array<{ id: number; name: string }>) names[s.id] = s.name;
 
-  const model = buildModel(msgs.results as DayMessageRow[], reacts.results as DayReactionRow[], names, today);
+  const model = buildModel(
+    msgs.results as DayMessageRow[],
+    reacts.results as DayReactionRow[],
+    names,
+    today,
+    topicDays.results as DayTopicRow[],
+    topics.results as TopicRow[],
+  );
   await env.DB.prepare(
     `INSERT INTO stats_cache (chat_id, built_at, json) VALUES (?1, ?2, ?3)
      ON CONFLICT (chat_id) DO UPDATE SET built_at = excluded.built_at, json = excluded.json`,
@@ -201,27 +219,35 @@ const isInt = (v: unknown): v is number => Number.isSafeInteger(v);
 const isText = (v: unknown, max: number): v is string => typeof v === "string" && v.length > 0 && v.length <= max;
 
 interface ImportBody {
-  /** [id, unix-дата, id автора, альбом або null] */
-  messages: Array<[number, number, number, string | null]>;
+  /** [id, unix-дата, id автора, альбом або null, тема або null (може бракувати)] */
+  messages: Array<[number, number, number, string | null, (number | null)?]>;
   /** [id повідомлення, реакція, кількість] */
   reactions: Array<[number, string, number]>;
   /** [id, ім'я] */
   senders: Array<[number, string]>;
+  /** [id теми, назва, колір або null]; може бракувати */
+  topics?: Array<[number, string, number | null]>;
 }
+
+const MAX_IMPORT_TOPICS = 500;
+const isOptInt = (v: unknown) => v === undefined || v === null || isInt(v);
 
 function validImport(b: unknown): b is ImportBody {
   const body = b as ImportBody | null;
   if (!body || !Array.isArray(body.messages) || !Array.isArray(body.reactions) || !Array.isArray(body.senders)) {
     return false;
   }
+  if (body.topics !== undefined && (!Array.isArray(body.topics) || body.topics.length > MAX_IMPORT_TOPICS)) return false;
   if (body.messages.length > MAX_IMPORT_MESSAGES || body.reactions.length > MAX_IMPORT_MESSAGES * 20) return false;
   if (body.senders.length > MAX_IMPORT_MESSAGES) return false;
   return (
     body.messages.every(
-      (m) => Array.isArray(m) && isInt(m[0]) && isInt(m[1]) && isInt(m[2]) && (m[3] === null || isText(m[3], 64)),
+      (m) =>
+        Array.isArray(m) && isInt(m[0]) && isInt(m[1]) && isInt(m[2]) && (m[3] === null || isText(m[3], 64)) && isOptInt(m[4]),
     ) &&
     body.reactions.every((r) => Array.isArray(r) && isInt(r[0]) && isText(r[1], 80) && isInt(r[2]) && r[2] > 0) &&
-    body.senders.every((s) => Array.isArray(s) && isInt(s[0]) && isText(s[1], 200))
+    body.senders.every((s) => Array.isArray(s) && isInt(s[0]) && isText(s[1], 200)) &&
+    (body.topics ?? []).every((t) => Array.isArray(t) && isInt(t[0]) && isText(t[1], 128) && isOptInt(t[2]))
   );
 }
 
@@ -235,6 +261,7 @@ async function importChunk(request: Request, env: Env, chatId: number): Promise<
   const [hi, lo] = crypto.getRandomValues(new Uint32Array(2));
   const batch = (hi % 2 ** 20) * 2 ** 32 + lo + 1;
   const db = env.DB;
+  const messages = JSON.stringify(body.messages);
   const results = await db.batch([
     db
       .prepare(
@@ -242,14 +269,33 @@ async function importChunk(request: Request, env: Env, chatId: number): Promise<
          SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), NULL, 0 FROM json_each(?1)`,
       )
       .bind(JSON.stringify(body.senders)),
+    // Назви тем з експорту не перезаписують назви, які бот бачив сам: вони свіжіші.
     db
       .prepare(
-        `INSERT OR IGNORE INTO messages (chat_id, message_id, author_id, date, media_group_id, import_batch)
-         SELECT ?2, json_extract(value, '$[0]'), json_extract(value, '$[2]'), json_extract(value, '$[1]'),
-                json_extract(value, '$[3]'), ?3
+        `INSERT OR IGNORE INTO topics (chat_id, topic_id, name, icon_color, updated_at)
+         SELECT ?2, json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'), 0
          FROM json_each(?1)`,
       )
-      .bind(JSON.stringify(body.messages), chatId, batch),
+      .bind(JSON.stringify(body.topics ?? []), chatId),
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO messages (chat_id, message_id, author_id, date, media_group_id, import_batch, topic_id)
+         SELECT ?2, json_extract(value, '$[0]'), json_extract(value, '$[2]'), json_extract(value, '$[1]'),
+                json_extract(value, '$[3]'), ?3, json_extract(value, '$[4]')
+         FROM json_each(?1)`,
+      )
+      .bind(messages, chatId, batch),
+    // Повідомленням, які бот записав раніше без теми, тему дописуємо з експорту.
+    db
+      .prepare(
+        `UPDATE messages SET topic_id = (
+           SELECT json_extract(j.value, '$[4]') FROM json_each(?1) j WHERE json_extract(j.value, '$[0]') = messages.message_id
+         )
+         WHERE chat_id = ?2 AND topic_id IS NULL AND message_id IN (
+           SELECT json_extract(value, '$[0]') FROM json_each(?1) WHERE json_extract(value, '$[4]') IS NOT NULL
+         )`,
+      )
+      .bind(messages, chatId),
     db
       .prepare(
         `INSERT OR IGNORE INTO reaction_totals (chat_id, message_id, reaction, cnt)
@@ -269,7 +315,7 @@ async function importChunk(request: Request, env: Env, chatId: number): Promise<
          JOIN messages m ON m.chat_id = ?2 AND m.message_id = json_extract(j.value, '$[0]')
          WHERE m.import_batch = ?3`,
       )
-      .bind(JSON.stringify(body.messages), chatId, batch),
+      .bind(messages, chatId, batch),
   ]);
 
   const written = results.reduce((sum, r) => sum + (r.meta.rows_written ?? 0), 0);
@@ -277,7 +323,7 @@ async function importChunk(request: Request, env: Env, chatId: number): Promise<
     .prepare(`INSERT INTO import_usage (day, rows) VALUES (?1, ?2) ON CONFLICT (day) DO UPDATE SET rows = rows + excluded.rows`)
     .bind(utcDay(), written)
     .run();
-  const added = (results[4].results[0] as { n: number } | undefined)?.n ?? 0;
+  const added = (results.at(-1)?.results[0] as { n: number } | undefined)?.n ?? 0;
   return json({ added, written });
 }
 

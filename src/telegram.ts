@@ -16,6 +16,19 @@ export interface Chat {
   username?: string;
   first_name?: string;
   last_name?: string;
+  /** Супергрупа з темами (форум). */
+  is_forum?: boolean;
+}
+
+export interface ForumTopicCreated {
+  name: string;
+  icon_color?: number;
+  icon_custom_emoji_id?: string;
+}
+
+export interface ForumTopicEdited {
+  name?: string;
+  icon_custom_emoji_id?: string;
 }
 
 export interface MessageEntity {
@@ -40,6 +53,10 @@ export interface Message {
   text?: string;
   entities?: MessageEntity[];
   migrate_to_chat_id?: number;
+  /** У темі форуму, якщо повідомлення не відповідь, тут перше (службове) повідомлення теми з її назвою. */
+  reply_to_message?: Message;
+  forum_topic_created?: ForumTopicCreated;
+  forum_topic_edited?: ForumTopicEdited;
   // Решта полів (фото, стікери, службові поля тощо) боту не потрібні.
   [field: string]: unknown;
 }

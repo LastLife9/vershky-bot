@@ -88,21 +88,35 @@ console.log(
   `  реакції: ${[...reactionKinds].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([k, c]) => `${k.startsWith("custom:") ? "🧩" : k === "paid" ? "⭐" : k} ${c}`).join(" · ")}`,
 );
 
+if (parsed.topics.length) {
+  const perTopic = new Map();
+  for (const m of parsed.messages) if (m[4] !== null) perTopic.set(m[4], (perTopic.get(m[4]) ?? 0) + 1);
+  const named = new Map([[1, "Загальна"], ...parsed.topics.map(([id, name]) => [id, name])]);
+  console.log(
+    `  теми (${parsed.topics.length}): ${[...perTopic].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([id, n]) => `${named.get(id) ?? `#${id}`} ${n}`).join(" · ")}`,
+  );
+}
+
 // ---------- Що вже є в базі ----------
 const [existingRes, usageRes] = [
-  d1(`SELECT message_id FROM messages WHERE chat_id = ${groupId} AND message_id BETWEEN ${parsed.minId} AND ${parsed.maxId};`),
+  d1(`SELECT message_id, topic_id IS NULL AS no_topic FROM messages WHERE chat_id = ${groupId} AND message_id BETWEEN ${parsed.minId} AND ${parsed.maxId};`),
   d1(`SELECT rows FROM import_usage WHERE day = '${new Date().toISOString().slice(0, 10)}';`),
 ];
 const existing = new Set(rowsOf(existingRes).map((r) => r.message_id));
+// Повідомлення, які бот записав без теми: імпорт допише їм тему з файлу.
+const noTopic = new Set(rowsOf(existingRes).filter((r) => r.no_topic).map((r) => r.message_id));
+const needsWork = (m) => !existing.has(m[0]) || (m[4] !== null && noTopic.has(m[0]));
 let used = Number(rowsOf(usageRes)[0]?.rows) || 0;
 const todo = parsed.messages.filter((m) => !existing.has(m[0])).length;
+const topicFixes = parsed.messages.filter((m) => existing.has(m[0]) && needsWork(m)).length;
 console.log(`\nУ базі вже є ${existing.size} з цих повідомлень, лишилося імпортувати ${todo}.`);
+if (topicFixes) console.log(`Ще ${topicFixes} уже записаним повідомленням буде дописано тему.`);
 console.log(`Ліміт імпорту на сьогодні: використано ${used} з ${IMPORT_DAILY_ROWS} записів.`);
-if (flag("--dry-run") || todo === 0) process.exit(0);
+if (flag("--dry-run") || todo + topicFixes === 0) process.exit(0);
 
 // ---------- Імпорт ----------
-// Частини, де всі повідомлення вже в базі, пропускаємо; решту складаємо у файли по ~MESSAGES_PER_FILE повідомлень.
-const pending = [...chunks(parsed)].filter((c) => c.messages.some((m) => !existing.has(m[0])));
+// Частини, де нема чого робити, пропускаємо; решту складаємо у файли по ~MESSAGES_PER_FILE повідомлень.
+const pending = [...chunks(parsed)].filter((c) => c.messages.some(needsWork));
 const files = [];
 for (const c of pending) {
   const last = files.at(-1);
@@ -119,10 +133,19 @@ function chunkSql(c) {
   return `
 INSERT OR IGNORE INTO senders (id, name, username, updated_at)
   SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), NULL, 0 FROM json_each(${lit(JSON.stringify(c.senders))});
-INSERT OR IGNORE INTO messages (chat_id, message_id, author_id, date, media_group_id, import_batch)
+INSERT OR IGNORE INTO topics (chat_id, topic_id, name, icon_color, updated_at)
+  SELECT ${groupId}, json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'), 0
+  FROM json_each(${lit(JSON.stringify(c.topics ?? []))});
+INSERT OR IGNORE INTO messages (chat_id, message_id, author_id, date, media_group_id, import_batch, topic_id)
   SELECT ${groupId}, json_extract(value, '$[0]'), json_extract(value, '$[2]'), json_extract(value, '$[1]'),
-         json_extract(value, '$[3]'), ${batch}
+         json_extract(value, '$[3]'), ${batch}, json_extract(value, '$[4]')
   FROM json_each(${messages});
+UPDATE messages SET topic_id = (
+    SELECT json_extract(j.value, '$[4]') FROM json_each(${messages}) j WHERE json_extract(j.value, '$[0]') = messages.message_id
+  )
+  WHERE chat_id = ${groupId} AND topic_id IS NULL AND message_id IN (
+    SELECT json_extract(value, '$[0]') FROM json_each(${messages}) WHERE json_extract(value, '$[4]') IS NOT NULL
+  );
 INSERT OR IGNORE INTO reaction_totals (chat_id, message_id, reaction, cnt)
   SELECT ${groupId}, json_extract(j.value, '$[0]'), json_extract(j.value, '$[1]'), json_extract(j.value, '$[2]')
   FROM json_each(${lit(JSON.stringify(c.reactions))}) j

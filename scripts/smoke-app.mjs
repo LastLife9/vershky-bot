@@ -226,6 +226,74 @@ check(
 check("тиждень не змінився від старої історії", s?.periods?.week?.group?.msgs === 3, JSON.stringify(s?.periods?.week?.group));
 check("стовпчики «весь час» — по місяцях", all?.labels?.length >= 2 && all.labels.length <= 4, JSON.stringify(all?.labels));
 
+// ---------- Теми форуму ----------
+console.log("Теми форуму");
+check("до тем: група не форум, тем немає", s?.forum === false && JSON.stringify(all?.group?.topics) === "[]", JSON.stringify(all?.group?.topics));
+const FORUM = { ...GROUP, is_forum: true };
+const created = (id, name, color) => ({ message_id: id, date: now - 7200, chat: FORUM, from: ALICE, forum_topic_created: { name, icon_color: color } });
+await send({ message: created(200, "Мемчики", 0x6fb9f0) }); // службове: створено тему
+await send({ message: { message_id: 201, date: now - 3600, chat: FORUM, from: BOB, text: "1", message_thread_id: 200, is_topic_message: true, reply_to_message: created(200, "Мемчики", 0x6fb9f0) } });
+await send({ message: { message_id: 202, date: now - 3600, chat: FORUM, from: ALICE, text: "2", message_thread_id: 200, is_topic_message: true, reply_to_message: { message_id: 201, date: now - 3600, chat: FORUM, from: BOB, text: "1" } } });
+// Тема, про створення якої бот не знав: назву дізнається з посилання на перше повідомлення теми.
+await send({ message: { message_id: 301, date: now - 3600, chat: FORUM, from: BOB, text: "3", message_thread_id: 300, is_topic_message: true, reply_to_message: created(300, "Футбол", 0xffd67e) } });
+await send({ message: { message_id: 203, date: now - 3600, chat: FORUM, from: BOB, text: "у загальній" } });
+// Альбом у темі — одне повідомлення.
+for (const id of [204, 205]) {
+  await send({ message: { message_id: id, date: now - 3600, chat: FORUM, from: BOB, photo: [{}], media_group_id: "t-album", message_thread_id: 200, is_topic_message: true, reply_to_message: created(200, "Мемчики", 0x6fb9f0) } });
+}
+await send({ message: { message_id: 206, date: now - 1800, chat: FORUM, from: ALICE, message_thread_id: 300, is_topic_message: true, forum_topic_edited: { name: "Футбол ⚽" } } });
+// Наступне повідомлення теми знову посилається на створення зі старою назвою — назва не відкочується.
+await send({ message: { message_id: 302, date: now - 1200, chat: FORUM, from: BOB, text: "4", message_thread_id: 300, is_topic_message: true, reply_to_message: created(300, "Футбол", 0xffd67e) } });
+
+s = await stats(BOB);
+check("група стала форумом", s?.forum === true, JSON.stringify(s?.forum));
+check(
+  "тиждень: теми Мемчики 3 (2 учасники), Футбол ⚽ 2, Загальна 1; службові не рахуються, назва не відкочується",
+  JSON.stringify(s?.periods?.week?.group?.topics?.map((t) => [t[0], t[1], t[2], t[3]])) ===
+    JSON.stringify([[200, "Мемчики", 3, 2], [300, "Футбол ⚽", 2, 1], [1, "Загальна", 1, 1]]),
+  JSON.stringify(s?.periods?.week?.group?.topics),
+);
+check("колір значка теми з Telegram", s?.periods?.week?.group?.topics?.[0]?.[4] === 0x6fb9f0, JSON.stringify(s?.periods?.week?.group?.topics?.[0]));
+check(
+  "Андрій бачить свої теми: Мемчики 2, Футбол ⚽ 2, Загальна 1",
+  JSON.stringify(s?.periods?.week?.me?.topics?.map((t) => [t[1], t[2]])) === JSON.stringify([["Мемчики", 2], ["Футбол ⚽", 2], ["Загальна", 1]]),
+  JSON.stringify(s?.periods?.week?.me?.topics),
+);
+check("повідомлення в темах рахуються і в загальній статистиці", s?.periods?.week?.group?.msgs === 3 + 6, JSON.stringify(s?.periods?.week?.group));
+
+// Імпорт: тема з експорту (topic_created + ланцюжок відповідей), «Загальна» і дописування теми вже записаним повідомленням.
+const TOPIC_EXPORT = {
+  name: "Тестова група",
+  type: "private_supergroup",
+  id: 1000000001,
+  messages: [
+    { id: 400, type: "service", date_unixtime: String(now - 20 * DAY), actor: "Олена", actor_id: "user1", action: "topic_created", title: "Кіно" },
+    msg(401, 20, "user2", "Андрій", { reply_to_message_id: 400 }),
+    msg(402, 20, "user3", "Марія", { reply_to_message_id: 401 }),
+    msg(403, 20, "user3", "Марія"),
+    { id: 404, type: "service", date_unixtime: String(now - 19 * DAY), actor: "Олена", actor_id: "user1", action: "topic_edit", new_title: "Кіно і серіали", reply_to_message_id: 400 },
+    msg(405, 19, "user2", "Андрій", { reply_to_message_id: 9999 }), // відповідь на видалене — тема невідома
+    msg(203, 0, "user2", "Андрій"), // уже записане ботом у «Загальній» — не змінюється
+    msg(102, 0, "user2", "Андрій", { reply_to_message_id: 400 }), // записане ботом до тем — тема дописується
+  ],
+};
+const tp = parseExport(TOPIC_EXPORT, GROUP.id);
+check("експорт: назва теми після перейменування", JSON.stringify(tp.topics) === JSON.stringify([[400, "Кіно і серіали", null]]), JSON.stringify(tp.topics));
+check(
+  "експорт: тема за ланцюжком відповідей, без відповіді — Загальна, на видалене — невідома",
+  JSON.stringify(tp.messages.map((m) => [m[0], m[4]])) === JSON.stringify([[401, 400], [402, 400], [403, 1], [405, null], [203, 1], [102, 400]]),
+  JSON.stringify(tp.messages.map((m) => [m[0], m[4]])),
+);
+check("експорт без тем: тема не вказується", parseExport(EXPORT, GROUP.id).messages.every((m) => m[4] === null && m.length === 5));
+r = await call("/api/import", ALICE, { method: "POST", body: { messages: [[1, 1, 1, null, "x"]], reactions: [], senders: [] } });
+check("неправильна тема — 400", r.status === 400, r.text);
+r = await call("/api/import", ALICE, { method: "POST", body: [...chunks(tp)][0] });
+check("імпорт з темами: додано 4 повідомлення", r.status === 200 && r.json?.added === 4, r.text);
+s = await stats(BOB);
+const allTopics = Object.fromEntries((s?.periods?.all?.group?.topics ?? []).map((t) => [t[1], t[2]]));
+check("весь час: Кіно і серіали 3 (з дописаною темою), Загальна 2", allTopics["Кіно і серіали"] === 3 && allTopics["Загальна"] === 2, JSON.stringify(s?.periods?.all?.group?.topics));
+check("тиждень: Мемчики далі перші, у Кіно і серіали 1 дописане", s?.periods?.week?.group?.topics?.[0]?.[2] === 3 && s.periods.week.group.topics.some((t) => t[1] === "Кіно і серіали" && t[2] === 1), JSON.stringify(s?.periods?.week?.group?.topics));
+
 // ---------- Сторіс ----------
 console.log("Картинка для сторіс");
 const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 0xff, 0xd9]);

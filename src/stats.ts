@@ -16,6 +16,21 @@ export interface DayReactionRow extends DayMessageRow {
   reaction: string;
 }
 
+export interface DayTopicRow extends DayMessageRow {
+  topic_id: number;
+}
+
+export interface TopicRow {
+  topic_id: number;
+  name: string;
+  icon_color: number | null;
+}
+
+/** Тема в статистиці групи: [id, назва, повідомлення, учасники, колір значка або null]. */
+type GroupTopic = [number, string, number, number, number | null];
+/** Тема в статистиці учасника: [id, назва, повідомлення, колір значка або null]. */
+type MyTopic = [number, string, number, number | null];
+
 type PeriodName = "week" | "month" | "all";
 
 interface Totals {
@@ -38,6 +53,8 @@ export interface GroupPeriod {
   rating: RatingRow[];
   reactions: Array<[string, number]>;
   weekdays: number[];
+  /** Теми форуму, де написали найбільше; порожньо, якщо в групі немає тем. */
+  topics: GroupTopic[];
 }
 
 export interface MePeriod {
@@ -49,6 +66,7 @@ export interface MePeriod {
   reactions: Array<[string, number]>;
   rank: number;
   of: number;
+  topics: MyTopic[];
 }
 
 export interface Wrap {
@@ -67,6 +85,8 @@ export interface Model {
   names: Record<string, string>;
   periods: Record<PeriodName, { labels: string[]; group: GroupPeriod; authors: Record<string, MePeriod> }>;
   wraps: Record<string, Wrap>;
+  /** У групі є теми форуму (бот бачив хоч одну). */
+  forum: boolean;
 }
 
 const WEEKDAYS = ["Нд", "Пн", "Вт", "Ср", "Чт", "Пт", "Сб"];
@@ -77,6 +97,9 @@ const MONTHS = [
 ];
 const TOP_REACTIONS = 5;
 const MAX_RATING = 50;
+const MAX_TOPICS = 12;
+const MAX_MY_TOPICS = 5;
+const GENERAL_TOPIC = 1;
 
 const dateOf = (day: number) => new Date(day * 86400000);
 const monthIndex = (day: number) => {
@@ -178,12 +201,43 @@ function rating(byAuthor: Map<number, Totals>, names: Record<string, string>): R
 
 const avg = (t: { msgs: number; reacts: number }) => (t.msgs > 0 ? Math.round((t.reacts / t.msgs) * 10) / 10 : 0);
 
+/** Скільки повідомлень у кожній темі за період: для групи (з кількістю учасників) і для кожного учасника. */
+function topicTotals(rows: DayTopicRow[], from: number, to: number, info: Map<number, TopicRow>) {
+  const group = new Map<number, { msgs: number; members: Set<number> }>();
+  const byAuthor = new Map<number, Map<number, number>>();
+  for (const r of rows) {
+    if (r.day < from || r.day > to || r.cnt <= 0) continue;
+    let g = group.get(r.topic_id);
+    if (!g) group.set(r.topic_id, (g = { msgs: 0, members: new Set() }));
+    g.msgs += r.cnt;
+    g.members.add(r.author_id);
+    let a = byAuthor.get(r.author_id);
+    if (!a) byAuthor.set(r.author_id, (a = new Map()));
+    a.set(r.topic_id, (a.get(r.topic_id) ?? 0) + r.cnt);
+  }
+  const name = (id: number) => info.get(id)?.name ?? (id === GENERAL_TOPIC ? "Загальна" : "Тема без назви");
+  const color = (id: number) => info.get(id)?.icon_color ?? null;
+  const groupTopics: GroupTopic[] = [...group.entries()]
+    .map(([id, g]): GroupTopic => [id, name(id), g.msgs, g.members.size, color(id)])
+    .sort((a, b) => b[2] - a[2] || b[3] - a[3] || a[1].localeCompare(b[1]))
+    .slice(0, MAX_TOPICS);
+  const mine = (authorId: number): MyTopic[] =>
+    [...(byAuthor.get(authorId) ?? new Map<number, number>()).entries()]
+      .map(([id, n]): MyTopic => [id, name(id), n, color(id)])
+      .sort((a, b) => b[2] - a[2] || a[1].localeCompare(b[1]))
+      .slice(0, MAX_MY_TOPICS);
+  return { groupTopics, mine };
+}
+
 export function buildModel(
   msgs: DayMessageRow[],
   reacts: DayReactionRow[],
   names: Record<string, string>,
   today: number,
+  topicRows: DayTopicRow[] = [],
+  topicInfo: TopicRow[] = [],
 ): Model {
+  const info = new Map(topicInfo.map((t) => [t.topic_id, t]));
   const since = msgs.reduce<number | null>((m, r) => (r.cnt > 0 && (m === null || r.day < m) ? r.day : m), null);
   const periods = {} as Model["periods"];
 
@@ -194,6 +248,7 @@ export function buildModel(
     const board = rating(cur.byAuthor, names);
     const members = [...cur.byAuthor.values()].filter((t) => t.msgs > 0).length;
     const prevMembers = prev ? [...prev.byAuthor.values()].filter((t) => t.msgs > 0).length : 0;
+    const topics = topicTotals(topicRows, l.from, l.to, info);
 
     const group: GroupPeriod = {
       msgs: cur.group.msgs,
@@ -206,6 +261,7 @@ export function buildModel(
       rating: board.slice(0, MAX_RATING),
       reactions: top(cur.group.reactions),
       weekdays: cur.weekdays,
+      topics: topics.groupTopics,
     };
 
     const authors: Record<string, MePeriod> = {};
@@ -224,6 +280,7 @@ export function buildModel(
         reactions: top(t.reactions),
         rank: i + 1,
         of: board.length,
+        topics: topics.mine(id),
       };
     });
     periods[name] = { labels: l.labels, group, authors };
@@ -250,7 +307,7 @@ export function buildModel(
     };
   });
 
-  return { today, since, names, periods, wraps };
+  return { today, since, names, periods, wraps, forum: topicRows.length > 0 || topicInfo.length > 0 };
 }
 
 /** Частина статистики для одного глядача. */
@@ -260,5 +317,5 @@ export function viewFor(model: Model, userId: number) {
   for (const [name, p] of Object.entries(model.periods)) {
     periods[name] = { labels: p.labels, group: p.group, me: p.authors[id] ?? null };
   }
-  return { today: model.today, since: model.since, periods, wrap: model.wraps[id] ?? null };
+  return { today: model.today, since: model.since, forum: model.forum ?? false, periods, wrap: model.wraps[id] ?? null };
 }
