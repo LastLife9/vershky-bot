@@ -249,5 +249,5 @@ npm run smoke:app
 - `scripts/smoke.mjs` — локальний наскрізний тест бота.
 - `scripts/smoke-app.mjs` — локальний тест Mini App.
 - `scripts/import-export.mjs` — імпорт експорту Telegram Desktop з комп'ютера (`npm run import`).
-- `scripts/sprites/generate.html` — генератор спрайтових анімацій Mini App (3D-рендер у браузері). `npm run sprites` перемальовує всі картинки в `public/app/sprites/` через Edge або Chrome без вікна; `npm run sprites -- cream whip` — лише вказані.
+- `scripts/sprites/generate.html` — генератор спрайтових анімацій Mini App (3D-рендер у браузері). `npm run sprites` перемальовує всі картинки в `public/app/sprites/` через Edge або Chrome без вікна; `npm run sprites -- dollop pipe` — лише вказані.
 - `demo/` — окремий Worker, що показує справжню Mini App на вигаданих даних із `demo/public/demo.json`. Щоб оновити: `npm run demo:build`, потім у папці `demo` — `npx wrangler deploy`.

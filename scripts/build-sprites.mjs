@@ -2,7 +2,7 @@
 // Малює scripts/sprites/generate.html у безголовому Chromium-браузері (Edge або Chrome) і зберігає результат.
 //
 //   npm run sprites                 усі спрайти
-//   npm run sprites -- cream whip   лише названі
+//   npm run sprites -- dollop pipe  лише названі
 //
 // Браузер шукається в стандартних місцях; інший шлях можна задати змінною BROWSER.
 import { spawnSync } from "node:child_process";
@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const ALL = ["cream", "cherry", "hero", "whip", "berry", "sprinkles", "sparkle"];
+const ALL = ["dollop", "dollop-cherry", "hero", "cup", "pipe", "drop", "drop-shadow", "berry", "sprinkles", "sparkle"];
 const names = process.argv.slice(2).length ? process.argv.slice(2) : ALL;
 const unknown = names.filter((n) => !ALL.includes(n));
 if (unknown.length) {

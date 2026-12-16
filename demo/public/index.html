@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <html lang="uk" data-theme="light">
 <head>
-<link rel="preload" as="image" href="sprites/whip.webp" type="image/webp">
+<link rel="preload" as="image" href="sprites/cup.webp" type="image/webp">
+<link rel="preload" as="image" href="sprites/pipe.webp" type="image/webp">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Вершки — статистика</title>
@@ -44,14 +45,25 @@ p{margin:0}
 .fat{align-self:center;font-size:11px;font-weight:800;padding:2px 7px;border-radius:999px;border:1.5px solid currentColor;opacity:.7;letter-spacing:.02em}
 .icon-btn{width:38px;height:38px;border-radius:50%;border:none;background:rgba(58,38,24,.08);color:var(--cream-ink);cursor:pointer;display:flex;align-items:center;justify-content:center;flex:none;transition:transform .2s}
 .icon-btn:active{transform:scale(.92)}
-.drips{position:absolute;left:0;top:calc(100% - 1px);width:100%;height:48px;pointer-events:none;overflow:visible;filter:drop-shadow(0 3px 3px var(--cream-shadow))}
-.drips path,.drips circle{fill:var(--drip,var(--cream))}
-.drips .d{transform-box:fill-box;transform-origin:50% 0;animation:drip-in 1.1s cubic-bezier(.2,.9,.25,1) both;animation-delay:calc(var(--i)*70ms)}
-.drips .d.sway{animation:drip-in 1.1s cubic-bezier(.2,.9,.25,1) both calc(var(--i)*70ms),sway 5s ease-in-out calc(1.4s + var(--i)*400ms) infinite}
-.drips .drop{opacity:0;animation:fall 7s cubic-bezier(.55,0,.85,.55) 2.6s infinite}
-@keyframes drip-in{from{transform:scaleY(.12)}to{transform:scaleY(1)}}
-@keyframes sway{0%,100%{transform:scaleY(1)}50%{transform:scaleY(1.14)}}
-@keyframes fall{0%{transform:translateY(-4px);opacity:0}5%{opacity:1}24%{transform:translateY(90px);opacity:0}100%{transform:translateY(90px);opacity:0}}
+/* Краплі: хвилястий край шапки з відблиском і окремі краплі. Кожна крапля — свій шар, тож тягнеться
+   й підскакує лише через transform; з двох час від часу відривається крапелька. */
+.drips{position:absolute;left:0;top:100%;width:100%;height:0;pointer-events:none}
+.drips .lip{position:absolute;left:0;top:-1px;width:100%;height:14px;overflow:visible}
+.drips .lip path{fill:var(--drip,var(--cream))}
+.drips .lip .sh{fill:var(--cream-shadow)}
+.dp,.dd{position:absolute;top:0;will-change:transform}
+.dp{transform-origin:50% 0;animation:drip-in 1.3s cubic-bezier(.25,1.35,.4,1) calc(var(--i)*60ms) both}
+.dp.sway{animation:drip-in 1.3s cubic-bezier(.25,1.35,.4,1) calc(var(--i)*60ms) both,sway 6s ease-in-out calc(1.5s + var(--i)*450ms) infinite}
+.dp.ooze{animation:drip-in 1.3s cubic-bezier(.25,1.35,.4,1) calc(var(--i)*60ms) both,ooze var(--T) linear var(--D) infinite}
+.dp svg,.dd svg{display:block;overflow:visible}
+.dp .b,.dd .b{fill:var(--drip,var(--cream))}
+.dp .sh{fill:var(--cream-shadow)}
+.dd{opacity:0;filter:drop-shadow(0 2px 1.5px var(--cream-shadow));animation:drip-fall var(--T) linear var(--D) infinite}
+@keyframes drip-in{from{transform:scaleY(.1)}to{transform:none}}
+@keyframes sway{0%,100%{transform:none}50%{transform:scaleY(1.1)}}
+/* Крапля повільно набирається, відривається і пружно підскакує назад. */
+@keyframes ooze{0%{transform:none;animation-timing-function:cubic-bezier(.45,0,.75,1)}62%{transform:scaleY(1.24);animation-timing-function:ease-in}66%{transform:scaleY(1.33);animation-timing-function:cubic-bezier(.2,.75,.3,1)}73%{transform:scaleY(.86);animation-timing-function:ease-in-out}81%{transform:scaleY(1.05);animation-timing-function:ease-in-out}89%{transform:scaleY(.985);animation-timing-function:ease-in-out}100%{transform:none}}
+@keyframes drip-fall{0%,65.9%{opacity:0;transform:translateY(var(--y0)) scale(.7)}66%{opacity:1;transform:translateY(var(--y0)) scale(.92,1.12);animation-timing-function:cubic-bezier(.5,0,.9,.55)}81%{opacity:.95;transform:translateY(var(--y1)) scale(.82,1.25)}85%,100%{opacity:0;transform:translateY(var(--y1)) scale(.82,1.25)}}
 
 .main{padding:46px 16px 0}
 
@@ -77,19 +89,28 @@ p{margin:0}
 .ava{width:50px;height:50px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff8ec,#e9cfa6);color:#6b3a1d;font-weight:800;font-size:20px;display:flex;align-items:center;justify-content:center;flex:none;box-shadow:inset 0 -3px 0 rgba(120,70,30,.14)}
 .chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;background:var(--accent-soft);color:var(--accent-strong);margin-left:6px;animation:pop .6s cubic-bezier(.2,1.5,.4,1) .4s both}
 .medal{flex:none;display:flex}
-.medal>.spr{animation:pop .7s cubic-bezier(.2,1.5,.4,1) .25s both,jiggle 3.6s steps(24,jump-none) 1.2s infinite}
-/* Спрайтові анімації: кадри стоять в одну смужку, --n — їх кількість. Картинки малює npm run sprites. */
-.spr{display:inline-block;flex:none;position:relative;background-repeat:no-repeat;background-position:0 0;background-size:calc(var(--n) * 100%) 100%}
-.s-cream{--n:24;background-image:url(sprites/cream.webp)}
-.s-cherry{--n:24;background-image:url(sprites/cherry.webp)}
-.s-whip{--n:36;background-image:url(sprites/whip.webp)}
-.s-berry{--n:16;background-image:url(sprites/berry.webp)}
-.s-sprinkle{--n:12;background-image:url(sprites/sprinkles.webp);background-size:1200% 500%}
-.s-sparkle{--n:12;background-image:url(sprites/sparkle.webp)}
-.play{animation:frames var(--dur,1.2s) steps(var(--n),jump-none) var(--dl,0s) infinite}
-.jig{animation:jiggle var(--dur,3.6s) steps(var(--n),jump-none) var(--dl,0s) infinite}
-@keyframes frames{to{background-position-x:100%}}
-@keyframes jiggle{0%{background-position-x:0%}42%{background-position-x:100%}42.01%,100%{background-position-x:0%}}
+.medal>.dl{animation:pop .7s cubic-bezier(.2,1.5,.4,1) .25s both}
+/* Картинки малює npm run sprites (3D-рендер). Рухає їх CSS-перетворення: воно йде з частотою екрана,
+   як анімовані емодзі в Telegram, і не перемальовує сторінку. */
+.dl{position:relative;display:inline-block;flex:none;width:var(--s);height:var(--s)}
+.dl .w,.dl .c,.dl .k{position:absolute;inset:0;display:block}
+/* Картинка більша за місце: вершки займають усю ширину, а вишня виступає над ним. */
+.dl .w{inset:-20% -10% 0;transform-origin:50% 88%;will-change:transform;animation:jelly 4.2s ease-in-out var(--dl,0s) infinite}
+.dl .c{background:url(sprites/dollop.webp) 50% 100%/100% 100% no-repeat}
+.dl .k{background:url(sprites/dollop-cherry.webp) 50% 100%/100% 100% no-repeat;transform-origin:52.5% 38%;will-change:transform;animation:bob 4.2s ease-in-out var(--dl,0s) infinite}
+/* Пружне погойдування: стиск, витягування, кілька затухаючих коливань і спокій. */
+@keyframes jelly{0%,35%,100%{transform:none}5%{transform:scale(1.08,.9)}11%{transform:scale(.93,1.09) skewX(-2deg)}17%{transform:scale(1.04,.965) skewX(1.5deg)}23%{transform:scale(.985,1.025) skewX(-.8deg)}29%{transform:scale(1.008,.994)}}
+/* Вишня трохи запізнюється за вершками і хитається сама. */
+@keyframes bob{0%,8%,44%,100%{transform:none}13%{transform:translateY(-7%) rotate(-10deg)}20%{transform:translateY(1%) rotate(8deg)}27%{transform:rotate(-5deg)}35%{transform:rotate(2.5deg)}}
+.pt{display:block;flex:none;background:center/contain no-repeat;will-change:transform}
+.pt.berry{background-image:url(sprites/berry.webp);transform-origin:52% 10%;animation:swing var(--dur,2.6s) ease-in-out var(--dl,0s) infinite alternate}
+.pt.sprinkle{background-image:url(sprites/sprinkles.webp);background-size:500% 100%;animation:spin var(--dur,7s) linear var(--dl,0s) infinite}
+.pt.sparkle{background-image:url(sprites/sparkle.webp);animation:twinkle var(--dur,2s) ease-in-out var(--dl,0s) infinite}
+.pt.sparkle.ui{animation-name:glimmer}
+@keyframes swing{from{transform:rotate(-16deg)}to{transform:rotate(16deg)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes twinkle{0%,100%{transform:scale(.2) rotate(-25deg);opacity:0}45%{transform:scale(1) rotate(10deg);opacity:1}70%{transform:scale(.82) rotate(28deg);opacity:.85}}
+@keyframes glimmer{0%,100%{transform:scale(.62) rotate(-15deg);opacity:.55}50%{transform:scale(1.05) rotate(20deg);opacity:1}}
 .dl b{position:absolute;left:0;right:0;bottom:12%;text-align:center;font-weight:800;color:#6b4426;font-family:system-ui,sans-serif;line-height:1;text-shadow:0 1px 0 rgba(255,255,255,.75)}
 @keyframes pop{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:none}}
 .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
@@ -145,7 +166,25 @@ p{margin:0}
 .ok{color:var(--ok)}
 .state{text-align:center;padding:56px 16px;font-size:15px}
 .state p+p{margin-top:8px}
-.cup{display:block;margin:0 auto 4px}
+/* Заставка: чашка, кадри вершків на canvas, вишня і її тінь окремими шарами. */
+.loader{position:relative;width:156px;height:156px;margin:0 auto 2px;opacity:0;transform:scale(.86);transition:opacity .3s,transform .5s cubic-bezier(.2,1.4,.4,1)}
+.loader.ready{opacity:1;transform:none}
+.loader .cupi,.loader .cg{position:absolute;inset:0}
+.loader .cupi{background:url(sprites/cup.webp) center/100% 100% no-repeat}
+.loader .cg{transform-origin:50% 52%}
+.loader canvas,.loader .dsh,.loader .drp{position:absolute;display:block}
+.loader canvas{left:25%;top:21%;width:50%;height:40%}
+.loader .dsh,.loader .drp{left:38%;top:5%;width:24%;height:25%;opacity:0;background:center/100% 100% no-repeat}
+.loader .dsh{background-image:url(sprites/drop-shadow.webp)}
+.loader .drp{background-image:url(sprites/drop.webp);transform-origin:47% 91%}
+.loader.drop .drp{animation:cherry-drop 1s linear forwards}
+.loader.drop .dsh{animation:cherry-shade 1s ease-in-out forwards}
+.loader.drop .cg{animation:cream-hit 1s ease-in-out forwards}
+.loader.done .drp,.loader.done .dsh{opacity:1}
+/* Вишня падає з-під шапки, сплющується, двічі підскакує й завмирає; вершки під нею пружинять. */
+@keyframes cherry-drop{0%{opacity:1;transform:translateY(-340%) scale(.92,1.1);animation-timing-function:cubic-bezier(.4,0,.95,.6)}36%{transform:translateY(0) scale(.92,1.1);animation-timing-function:cubic-bezier(.25,.6,.4,1)}42%{transform:translateY(4%) scale(1.2,.8);animation-timing-function:cubic-bezier(.2,.6,.35,1)}58%{transform:translateY(-34%) scale(.95,1.06);animation-timing-function:cubic-bezier(.55,0,.85,.45)}71%{transform:translateY(2%) scale(1.09,.9);animation-timing-function:cubic-bezier(.2,.6,.35,1)}82%{transform:translateY(-8%) scale(.985,1.02);animation-timing-function:cubic-bezier(.55,0,.85,.45)}91%{transform:translateY(0) scale(1.025,.975);animation-timing-function:ease-in-out}100%{opacity:1;transform:none}}
+@keyframes cherry-shade{0%{opacity:0;transform:scale(.5)}36%,42%{opacity:1;transform:none}58%{opacity:.55;transform:scale(.85)}71%,100%{opacity:1;transform:none}}
+@keyframes cream-hit{0%,37%{transform:none}46%{transform:scale(1.03,.955)}58%{transform:scale(.99,1.018)}71%{transform:scale(1.012,.988)}84%,100%{transform:none}}
 
 /* ---------- Пояснення знизу ---------- */
 .overlay{position:fixed;inset:0;background:rgba(25,12,5,.5);display:flex;align-items:flex-end;z-index:30;opacity:0;pointer-events:none;transition:opacity .25s}
@@ -186,8 +225,6 @@ p{margin:0}
 @media (prefers-reduced-motion:reduce){
  *,*::before,*::after{animation:none!important;transition:none!important}
  .sbars i.cur b{transform:none}
- .s-whip{background-position-x:100%}
- .s-sparkle{background-position-x:54.5%}
 }
 </style>
 </head>
@@ -197,12 +234,12 @@ p{margin:0}
       <div class="brand display"><h1>Вершки</h1><small>суспільства</small><span class="fat">13%</span></div>
       <button class="icon-btn hidden" id="gear" aria-label="Налаштування"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     </div>
-    <svg class="drips" id="drips" aria-hidden="true"></svg>
+    <div class="drips" id="drips" aria-hidden="true"></div>
 </header>
 <div class="app">
   <main class="main">
     <div class="state" id="state">
-      <span class="spr s-whip play cup" style="width:136px;height:136px;--dur:2.8s" aria-hidden="true"></span>
+      <div class="loader" id="loader" aria-hidden="true"><i class="cupi"></i><div class="cg"><canvas width="192" height="154"></canvas><i class="dsh"></i><i class="drp"></i></div></div>
       <p class="muted">Збиваємо вершки…</p>
     </div>
 
@@ -217,7 +254,7 @@ p{margin:0}
         <div class="ava display" id="ava"></div>
         <div style="flex:1;min-width:0">
           <p style="font-size:16px;font-weight:700"><span id="meName"></span> <span class="muted" style="font-weight:400">· ви</span></p>
-          <p class="muted" style="font-size:13px"><span id="rank"></span><span id="cream" class="chip hidden"><i class="spr s-sparkle play" style="width:14px;height:14px;--dur:1.6s"></i>у вершках</span></p>
+          <p class="muted" style="font-size:13px"><span id="rank"></span><span id="cream" class="chip hidden"><i class="pt sparkle ui" style="width:14px;height:14px;--dur:2.2s"></i>у вершках</span></p>
         </div>
         <span class="medal" id="medal"></span>
       </div>
@@ -289,7 +326,7 @@ p{margin:0}
     <div class="band">
       <div class="sbars" id="sBars"></div>
       <div class="story-top display"><span id="storyTitle"></span><button class="story-x" id="storyX" aria-label="Закрити">✕</button></div>
-      <svg class="drips" id="storyDrips" aria-hidden="true"></svg>
+      <div class="drips" id="storyDrips" aria-hidden="true"></div>
     </div>
     <div class="bubbles" id="bubbles" aria-hidden="true"></div>
     <div class="story-body display" id="storyBody"></div>
@@ -352,21 +389,58 @@ function api(path,opts={}){
 function showState(html){['nav','tab-me','tab-ch','tab-set'].forEach(id=>$(id).classList.add('hidden'));$('state').innerHTML=html;$('state').classList.remove('hidden')}
 
 // ---------- Краплі вершків ----------
-function dripPath(cx,w,L){const r=w/2,f=6;
- return `M${cx-r-f},0C${cx-r},0 ${cx-r},${f*.6} ${cx-r},${f*1.6}V${L-r}A${r},${r} 0 0 0 ${cx+r},${L-r}V${f*1.6}C${cx+r},${f*.6} ${cx+r},0 ${cx+r+f},0Z`}
-function drips(svg){
- const W=Math.max(240,Math.round(svg.getBoundingClientRect().width||innerWidth));
- const D=[[.05,12,16],[.16,16,30],[.28,10,12],[.4,14,24],[.52,11,15],[.65,17,38],[.77,10,13],[.89,13,22],[.98,9,10]];
- let long=D[0];for(const d of D)if(d[2]>long[2])long=d;
- svg.setAttribute('viewBox',`0 0 ${W} 48`);
- svg.innerHTML=`<path d="M0,0H${W}V3H0Z"/>`+D.map(([fx,w,L],i)=>`<path class="d${i%3===1?' sway':''}" style="--i:${i}" d="${dripPath(Math.round(fx*W),w,L)}"/>`).join('')+
-  `<circle class="drop" cx="${Math.round(long[0]*W)}" cy="${long[2]-long[1]/2}" r="${long[1]/2-2}"/>`;
+/** Хвилястий нижній край шапки (у пікселях під нею); s зсуває хвилю, щоб у сторіс вона була інша. */
+const edgeY=(x,s)=>4+1.5*Math.sin(x/23+s)+0.9*Math.sin(x/9.7+2*s);
+const r1=v=>Math.round(v*10)/10;
+/**
+ * Одна крапля: шийка півшириною n, кругла крапля на кінці радіусом b, довжина L під краєм.
+ * Верх (ov пікселів) ховається в краї шапки, f — заокруглення, яким крапля переходить у край;
+ * yl і yr — на скільки край шапки нижчий біля лівого й правого боку краплі, ніж посередині.
+ * Об'єм дають горизонтальний градієнт, блик уздовж краплі й відблиск на кінці; згори вони плавно зникають.
+ */
+function dripSvg(id,n,b,L,f,ov,yl=0,yr=0){
+ const W=Math.ceil(2*(b+f)),cx=W/2,H=Math.ceil(ov+L+2),y1=ov+f,yb=ov+L-b,ym=y1+(yb-y1)*.45;
+ const d=`M0,0H${W}V${r1(ov+yr)}C${r1(cx+n+f*.25)},${r1(ov+yr*.6)} ${r1(cx+n)},${r1(ov+f*.35)} ${r1(cx+n)},${y1}C${r1(cx+n)},${r1(ym)} ${r1(cx+b)},${r1(yb-b*1.3)} ${r1(cx+b)},${r1(yb)}A${r1(b)},${r1(b)} 0 0 1 ${r1(cx-b)},${r1(yb)}C${r1(cx-b)},${r1(yb-b*1.3)} ${r1(cx-n)},${r1(ym)} ${r1(cx-n)},${y1}C${r1(cx-n)},${r1(ov+f*.35)} ${r1(cx-n-f*.25)},${r1(ov+yl*.6)} 0,${r1(ov+yl)}Z`;
+ return {W,cx,svg:`<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs>`+
+  `<linearGradient id="${id}s" gradientUnits="userSpaceOnUse" x1="${r1(cx-b)}" x2="${r1(cx+b)}" y1="0" y2="0"><stop offset="0" stop-color="#5a3214" stop-opacity=".22"/><stop offset=".2" stop-color="#5a3214" stop-opacity="0"/><stop offset=".4" stop-color="#fff" stop-opacity=".3"/><stop offset=".58" stop-color="#fff" stop-opacity="0"/><stop offset=".8" stop-color="#5a3214" stop-opacity=".07"/><stop offset="1" stop-color="#5a3214" stop-opacity=".3"/></linearGradient>`+
+  `<linearGradient id="${id}f" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${r1(ov+f*.3)}" y2="${r1(y1+f*.9)}"><stop offset="0" stop-color="#000"/><stop offset="1" stop-color="#fff"/></linearGradient>`+
+  `<mask id="${id}m" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="${H}"><rect width="${W}" height="${H}" fill="url(#${id}f)"/></mask>`+
+  `<filter id="${id}x" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="1.3"/></filter><clipPath id="${id}c"><rect x="-12" y="${r1(ov+f*.6)}" width="${W+24}" height="${H+12}"/></clipPath></defs>`+
+  `<g clip-path="url(#${id}c)"><path class="sh" d="${d}" transform="translate(.6 2.2)" filter="url(#${id}x)"/></g><path class="b" d="${d}"/><g mask="url(#${id}m)"><path d="${d}" fill="url(#${id}s)"/>`+
+  `<path d="M${r1(cx-n*.42)},${y1}Q${r1(cx-n*.5)},${r1((y1+yb)/2)} ${r1(cx-b*.5)},${r1(yb-b*.35)}" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="${r1(Math.max(1.1,n*.42))}" stroke-linecap="round"/>`+
+  `<ellipse cx="${r1(cx-b*.36)}" cy="${r1(yb+b*.05)}" rx="${r1(b*.2)}" ry="${r1(b*.3)}" fill="#fff" fill-opacity=".85"/></g></svg>`};
+}
+/** Крапелька, що відривається: гострий верх, кругле дно, такий самий об'єм, як у крапель. */
+function dropSvg(id,r){
+ const W=r1(2*r),H=Math.ceil(r*2.7);
+ const d=`M${r1(r)},0C${r1(r*1.18)},${r1(r*.75)} ${W},${r1(r*1.05)} ${W},${r1(r*1.7)}A${r1(r)},${r1(r)} 0 0 1 0,${r1(r*1.7)}C0,${r1(r*1.05)} ${r1(r*.82)},${r1(r*.75)} ${r1(r)},0Z`;
+ return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}"><defs><linearGradient id="${id}"><stop offset="0" stop-color="#5a3214" stop-opacity=".22"/><stop offset=".25" stop-color="#5a3214" stop-opacity="0"/><stop offset=".45" stop-color="#fff" stop-opacity=".3"/><stop offset=".65" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#5a3214" stop-opacity=".3"/></linearGradient></defs>`+
+  `<path class="b" d="${d}"/><path d="${d}" fill="url(#${id})"/><ellipse cx="${r1(r*.62)}" cy="${r1(r*1.55)}" rx="${r1(r*.2)}" ry="${r1(r*.3)}" fill="#fff" fill-opacity=".85"/></svg>`}
+function drips(el){
+ const W=Math.max(240,Math.round(el.getBoundingClientRect().width||innerWidth)),id=el.id,s=id==='drips'?0:2.1;
+ // [x у частках ширини, півширина шийки, довжина, з якої відривається крапелька: 1 чи 2].
+ const D=[[.05,5,14],[.16,7,30],[.28,4.5,11],[.4,6,22],[.52,5,14],[.65,7.5,36,1],[.77,4.5,12],[.89,6,21,2],[.98,4,10]];
+ const xs=[];for(let x=0;x<W;x+=4)xs.push(x);xs.push(W);
+ const lip=`M0,0H${W}`+xs.slice().reverse().map(x=>`L${x},${r1(edgeY(x,s))}`).join('')+'Z';
+  // Тінь краю — розмита копія, обрізана згори, щоб розмиття не лягало смужкою на саму шапку.
+ let h=`<svg class="lip" viewBox="0 0 ${W} 14" preserveAspectRatio="none"><defs><filter id="${id}lx" x="-.05" y="-1" width="1.1" height="3"><feGaussianBlur stdDeviation="1.5"/></filter><clipPath id="${id}lc"><rect x="-4" y="3" width="${W+8}" height="24"/></clipPath></defs><g clip-path="url(#${id}lc)"><path class="sh" d="${lip}" transform="translate(0 2)" filter="url(#${id}lx)"/></g><path d="${lip}"/></svg>`;
+ const ov=6,f=5;
+ D.forEach(([fx,n,L,oz],i)=>{
+  const b=n*1.18,x=Math.round(fx*W),hw=Math.ceil(2*(b+f))/2,e=edgeY(x,s);
+  const dr=dripSvg(`${id}${i}`,n,b,L,f,ov,edgeY(x-hw,s)-e,edgeY(x+hw,s)-e),top=r1(e-1-ov);
+  const T=oz===1?9:12.5,Dl=oz===1?2.6:7.1,cls=oz?' ooze':i%3===1?' sway':'';
+  h+=`<div class="dp${cls}" style="left:${r1(x-dr.cx)}px;top:${top}px;--i:${i}${oz?`;--T:${T}s;--D:${Dl}s`:''}">${dr.svg}</div>`;
+  if(oz){const r=Math.max(3,b*.78),y0=(ov+L)*1.33-r*2.4;
+   h+=`<div class="dd" style="left:${r1(x-r)}px;top:${top}px;--T:${T}s;--D:${Dl}s;--y0:${r1(y0)}px;--y1:${r1(y0+80)}px">${dropSvg(`${id}d${i}`,r)}</div>`}
+ });
+ el.innerHTML=h;
 }
 let resizeT;addEventListener('resize',()=>{clearTimeout(resizeT);resizeT=setTimeout(()=>{drips($('drips'));if(!$('story').classList.contains('hidden'))drips($('storyDrips'));placeLine()},150)});
 
-/** Шапка вершків зі спрайта з номером місця; у першого — з вишнею. Кожна гойдається у свій момент. */
+/** Шапка вершків з номером місця; у першого — з вишнею. Кожна гойдається у свій момент. */
 function dollop(rank,size,label=true){
- return `<span class="spr dl jig ${rank===1?'s-cherry':'s-cream'}" style="width:${size}px;height:${size}px;--dl:-${(Math.random()*3.6).toFixed(2)}s" role="img" aria-label="${rank} місце">${label?`<b style="font-size:${Math.max(8,Math.round(size*0.26))}px">${rank}</b>`:''}</span>`}
+ const k=rank===1;
+ return `<span class="dl${k?'':' plain'}" style="--s:${size}px;--dl:-${(Math.random()*4.2).toFixed(2)}s" role="img" aria-label="${rank} місце"><i class="w"><i class="c"></i>${k?'<i class="k"></i>':''}</i>${label?`<b style="font-size:${Math.max(8,Math.round(size*0.26))}px">${rank}</b>`:''}</span>`}
 
 // ---------- Числа, смужки, появи ----------
 function count(el,to,f=v=>fmt(Math.round(v))){
@@ -438,7 +512,7 @@ function renderBoard(g){
  const row=([id,n,r],i)=>{const me=id===DATA.user.id,top=i<k;
   return `<div class="prow${me?' me':''}"><span class="rk num">${i<3?dollop(i+1,34):i+1}</span><div style="flex:1;min-width:0"><div class="nm"><span style="${me?'font-weight:700':''}">${esc(n)}${me?' · ви':''}</span><span class="num" style="font-weight:700">${fmt(r)}</span></div><div class="bar" style="margin-top:6px"><i data-w="${r/bm*100}" style="background:${me?'var(--accent)':top?'var(--accent-mid)':'var(--other)'}"></i></div></div></div>`};
  const rows=g.rating.map(row);
- $('board').innerHTML=`<div class="board"><div class="layer">${rows.slice(0,k).join('')}</div><div class="edge"><svg viewBox="0 0 400 16" preserveAspectRatio="none" aria-hidden="true"><path d="M0,0H400V5C370,15 340,3 300,9S230,15 190,8 120,2 85,9 30,14 0,7Z"/></svg><span class="tag"><i class="spr s-sparkle play" style="width:12px;height:12px;--dur:1.8s;--dl:-.6s"></i>вершки</span></div><div class="rest">${rows.slice(k).join('')}</div></div>`;
+ $('board').innerHTML=`<div class="board"><div class="layer">${rows.slice(0,k).join('')}</div><div class="edge"><svg viewBox="0 0 400 16" preserveAspectRatio="none" aria-hidden="true"><path d="M0,0H400V5C370,15 340,3 300,9S230,15 190,8 120,2 85,9 30,14 0,7Z"/></svg><span class="tag"><i class="pt sparkle ui" style="width:12px;height:12px;--dur:2.6s;--dl:-.8s"></i>вершки</span></div><div class="rest">${rows.slice(k).join('')}</div></div>`;
  grow($('board'));
 }
 
@@ -465,10 +539,12 @@ function buildWrap(w){
  return s.map((x,i)=>({...x,...SLIDES[i%SLIDES.length]}));
 }
 // Частинки в сторіс: [left %, top %, розмір, вид]; spr0…spr4 — посипка різних кольорів.
-const PARTS=[[7,13,46,'berry'],[78,17,32,'spr0'],[47,29,28,'sparkle'],[85,47,48,'berry'],[4,61,32,'spr1'],[60,70,26,'spr2'],[79,84,36,'sparkle'],[22,88,32,'spr3'],[30,21,24,'spr4'],[66,39,22,'sparkle']];
+const PARTS=[[7,13,46,'berry'],[76,16,40,'spr0'],[47,29,30,'sparkle'],[85,47,48,'berry'],[3,60,40,'spr1'],[60,70,36,'spr2'],[79,84,36,'sparkle'],[22,88,40,'spr3'],[30,21,34,'spr4'],[66,39,24,'sparkle']];
 function bubbles(){$('bubbles').innerHTML=PARTS.map(([l,t,s,k],i)=>{
- const row=k.startsWith('spr')?Number(k[3]):-1,cls=row>=0?'s-sprinkle':'s-'+k,dur=k==='berry'?2.4:k==='sparkle'?1.3+(i%3)*.4:1.8;
- return `<span class="fl" style="left:${l}%;top:${t}%;--t:${7+(i%4)*2.5}s;--x:${(i%2?1:-1)*(10+i*3)}px;animation-delay:-${i*1.7}s"><i class="spr play ${cls}" style="width:${s}px;height:${s}px;--dur:${dur}s;--dl:-${(i*.37).toFixed(2)}s${row>=0?`;background-position-y:${row*25}%`:''}"></i></span>`}).join('')}
+ const sp=k.startsWith('spr'),kind=sp?'sprinkle':k;
+ const dur=kind==='berry'?2.4+(i%3)*.5:kind==='sparkle'?1.8+(i%3)*.6:6+(i%4)*1.6;
+ const extra=sp?`;background-position-x:${Number(k[3])*25}%;animation-direction:${i%2?'reverse':'normal'}`:'';
+ return `<span class="fl" style="left:${l}%;top:${t}%;--t:${7+(i%4)*2.5}s;--x:${(i%2?1:-1)*(10+i*3)}px;animation-delay:-${i*1.7}s"><i class="pt ${kind}" style="width:${s}px;height:${s}px;--dur:${dur}s;--dl:-${(i*.77).toFixed(2)}s${extra}"></i></span>`}).join('')}
 function story(i){si=i;const w=WRAP[i],st=$('story');st.style.setProperty('--sbg',w.bg);st.style.setProperty('--fg',w.fg);st.classList.remove('paused');
  $('sBars').innerHTML=WRAP.map((_,j)=>`<i class="${j<i?'done':j===i?'cur':''}"><b></b></i>`).join('');
  const big=w.num?'0':esc(w.big);
@@ -584,10 +660,12 @@ if(tg){
  tg.onEvent('themeChanged',()=>{applyTheme();charts=setupCharts();if(DATA)render()});
 }
 
-async function reload(){
+async function fetchStats(){
  const res=await api('/api/stats');
  if(!res.ok){const j=await res.json().catch(()=>({}));throw Object.assign(new Error('http'),{status:res.status,body:j})}
  DATA=await res.json();
+}
+function applyStats(){
  $('meName').textContent=DATA.user.name;$('ava').textContent=(DATA.user.name.trim()[0]||'?').toUpperCase();
  if(DATA.wrap){WRAP=buildWrap(DATA.wrap);$('wrapLabel').textContent=`Ваш ${DATA.wrap.year} у Вершках`;$('storyTitle').textContent=`Вершки ${DATA.wrap.year}`;
   $('wrapIcon').innerHTML=dollop(1,40,false);
@@ -595,12 +673,53 @@ async function reload(){
  $('wrapBtn').classList.toggle('hidden',!DATA.wrap);
  render();
 }
+async function reload(){await fetchStats();applyStats()}
+
+// ---------- Заставка: у чашку видавлюють вершки, потім зверху падає вишня ----------
+// Програється рівно один раз, навіть якщо статистика прийшла раніше; якщо пізніше — чашка чекає з вишнею.
+const PIPE={n:60,cols:10,w:192,h:154,ms:1700};
+const picture=src=>{const im=new Image();im.src=src;return im.decode().then(()=>im)};
+function playLoader(){
+ const box=$('loader');
+ return new Promise(done=>{
+  let over=false;
+  const finish=()=>{if(over)return;over=true;box.classList.remove('drop');box.classList.add('done');done()};
+  const cv=box.querySelector('canvas'),cx=cv.getContext('2d');
+  const at=i=>[(i%PIPE.cols)*PIPE.w,Math.floor(i/PIPE.cols)*PIPE.h];
+  // Сусідні кадри плавно змішуються, тож рух рівний на будь-якій частоті екрана.
+  const draw=(im,f)=>{
+   const a=Math.min(Math.floor(f),PIPE.n-1),b=Math.min(a+1,PIPE.n-1),k=f-a,[ax,ay]=at(a),[bx,by]=at(b);
+   cx.globalCompositeOperation='copy';cx.globalAlpha=1-k;cx.drawImage(im,ax,ay,PIPE.w,PIPE.h,0,0,PIPE.w,PIPE.h);
+   if(k>.001){cx.globalCompositeOperation='lighter';cx.globalAlpha=k;cx.drawImage(im,bx,by,PIPE.w,PIPE.h,0,0,PIPE.w,PIPE.h)}};
+  const slow=new Promise(r=>setTimeout(r,2500,null));
+  const pics=Promise.all(['sprites/cup.webp','sprites/pipe.webp','sprites/drop.webp','sprites/drop-shadow.webp'].map(picture)).then(a=>a[1]);
+  Promise.race([pics,slow]).then(im=>{
+   // Картинки не встигли завантажитися — не тримаємо статистику заради заставки.
+   if(!im)return finish();
+   box.classList.add('ready');
+   if(RM){draw(im,PIPE.n-1);return finish()}
+   // Якщо сторінка у фоні і кадри не йдуть, однаково показуємо статистику.
+   setTimeout(()=>{draw(im,PIPE.n-1);finish()},PIPE.ms+3400);
+   let t0=0;
+   const step=now=>{t0=t0||now;const p=Math.min(1,(now-t0)/PIPE.ms);draw(im,p*(PIPE.n-1));
+    if(p<1)return requestAnimationFrame(step);
+    setTimeout(()=>{box.classList.add('drop');box.querySelector('.drp').addEventListener('animationend',()=>setTimeout(finish,220),{once:true})},120)};
+   // Спершу з'являється порожня чашка.
+   setTimeout(()=>requestAnimationFrame(step),320);
+  },finish);
+ });
+}
 
 async function start(){
  drips($('drips'));
  if(!tg&&!DEMO)return showState('<p>Статистика відкривається в Telegram.</p><p class="muted">Відкрийте бота @vershkybot і натисніть «Відкрити».</p>');
- try{await reload()}catch(e){
-  const s=e.status,b=e.body||{};
+ const intro=playLoader();
+ let err=null;
+ try{await fetchStats()}catch(e){err=e}
+ await intro;
+ if(!err){try{applyStats()}catch(e){console.error(e);err=e}}
+ if(err){
+  const s=err.status,b=err.body||{};
   if(s===403&&b.error==='not_member')return showState(`<p>Статистика доступна лише учасникам групи${b.chat?` «${esc(b.chat)}»`:''}.</p>`);
   if(s===401)return showState('<p>Не вдалося перевірити вхід.</p><p class="muted">Закрийте застосунок і відкрийте знову.</p>');
   if(s===503)return showState('<p>Статистику ще налаштовують.</p><p class="muted">Спробуйте трохи пізніше.</p>');
@@ -613,6 +732,7 @@ async function start(){
  view('main');
  if(sp==='wrap'&&DATA.wrap)openStory(0);
 }
+
 charts=setupCharts();
 start();
 </script>

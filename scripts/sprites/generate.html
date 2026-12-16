@@ -2,9 +2,11 @@
 <meta charset="utf-8">
 <title>Генератор спрайтів «Вершки»</title>
 <!--
-  Малює спрайтові анімації Mini App: тривимірні сцени (вершки, вишня, чашка, посипка) рахуються
-  трасуванням променів по полях відстаней, іскра — звичайним canvas. Кадри складаються в одну смужку
-  і зберігаються у WebP з прозорістю. Запускає scripts/build-sprites.mjs: ?only=<назва> малює один спрайт
+  Малює картинки Mini App: тривимірні сцени (вершки, вишня, чашка, посипка) рахуються трасуванням
+  променів по полях відстаней, іскра — звичайним canvas. Більшість спрайтів — один кадр, який сторінка
+  рухає CSS-трансформаціями; у кадрових (pipe, sprinkles) кадри стають у сітку (cols). Окремі шари
+  (вишня, крапля) малюються разом із тінню на решті сцени, щоб лягати поверх неї без швів.
+  Усе зберігається у WebP з прозорістю. Запускає scripts/build-sprites.mjs: ?only=<назва> малює один спрайт
   і кладе data:-URL у #out.
 -->
 <body>
@@ -148,33 +150,31 @@ function dollopScene(t, withCherry) {
   };
 }
 
-/** Чашка з карамельною глазур'ю: вершки видавлюються спіраллю, зверху падає вишня. */
-function whipScene(t) {
-  const grow = smoothstep(0.03, 0.6, t);
-  const S = { y0: 0.04, h: 0.2, turns: 2.9 * grow, total: 2.9, R0: 0.52, rt0: 0.165, rt1: 0.08, ridge: 0.14, rot: 2.4 };
+/** Позиція вишні на готових вершках у чашці (центр і радіус) — і для шару вишні, і для сторінки. */
+const WHIP_CHERRY = { x: -0.02, y: 0.76, z: 0.05, r: 0.165 };
+
+/**
+ * Чашка з карамельною глазур'ю. p — хід видавлювання від 0 до 1: насадка веде вершки спіраллю
+ * знизу вгору, наприкінці піднімається й витягує кінчик. p < 0 — порожня чашка, cherry — вишня зверху.
+ */
+function whipScene(p, cherryOn = false) {
+  const u = clamp(p / 0.86, 0, 1);
+  // Насадка рушає плавно, далі йде рівно й плавно зупиняється.
+  const g = p < 0 ? 0 : mix(u, 0.5 - 0.5 * cos(PI * u), 0.55);
+  const S = { y0: 0.04, h: 0.2, turns: 2.9 * g, total: 2.9, R0: 0.52, rt0: 0.165, rt1: 0.08, ridge: 0.14, rot: 2.4 };
   const top = S.y0 + 2.9 * S.h;
-  const tipK = smoothstep(0.5, 0.62, t);
-  // Вишня: падає з 0.62 до 0.74, далі легкий відскок.
-  const restY = top + 0.24;
-  let cy = 9;
-  if (t >= 0.62) {
-    const f = clamp((t - 0.62) / 0.12, 0, 1);
-    cy = mix(restY + 1.6, restY, f * f);
-    if (t > 0.74) cy = restY + 0.07 * sin(PI * clamp((t - 0.74) / 0.08, 0, 1));
-  }
-  const squash = t > 0.73 && t < 0.83 ? 1 - 0.07 * sin(PI * (t - 0.73) / 0.1) : 1;
-  const glintK = t > 0.84 ? pow(sin(PI * (t - 0.84) / 0.16), 2) : 0;
-  const glintA = mix(-1.3, 1.3, clamp((t - 0.84) / 0.16, 0, 1));
+  const tipK = p < 0 ? 0 : smoothstep(0.8, 1, p);
+  // Серцевина росте разом зі спіраллю, без стрибка.
+  const coreK = smoothstep(0.55, 1.6, S.turns);
   // Чашка: дно y=-0.78, вінця y=-0.02, радіуси знизу 0.45 і зверху 0.66.
   const yb = -0.78, yt = -0.02, Rb = 0.45, Rt = 0.66, hc = yt - yb, wall = 0.05, rr = 0.035;
   const cosA = hc / hypot(hc, Rt - Rb);
   return {
     bound: [0, -0.05, 0, 1.55],
     ground: -0.9,
-    glint: glintK > 0.01 ? { dir: norm3(sin(glintA), 0.5, cos(glintA) * 0.9), k: glintK } : null,
     map(x, y, z) {
       const r = sqrt(x * x + z * z);
-      const u = (y - yb) / hc, R = mix(Rb, Rt, u);
+      const uu = (y - yb) / hc, R = mix(Rb, Rt, uu);
       // Стінки з заокругленими краями, порожнина, кава.
       const ds = (r - (R - rr)) * cosA, dy = max(yb + rr - y, y - (yt - rr));
       const outer = hypot(max(ds, 0), max(dy, 0)) + min(max(ds, dy), 0) - rr;
@@ -192,20 +192,23 @@ function whipScene(t) {
       const coffee = max((r - (R - wall) + 0.004) * cosA, max(y + 0.1, yb + 0.07 - y));
       if (coffee < d) { d = coffee; M = 5; }
       // Вершки.
-      const cyy = (y - yt + 0.09) / squash;
-      let c = swirl(x, cyy, z, S);
-      // Серцевина з'являється, коли вже є повний ярус (висота конуса має бути більша за різницю радіусів).
-      if (S.turns > 1) c = smin(c, roundCone(x, cyy - 0.26, z, 0.26, 0.05, max(0.23, S.turns * S.h * 0.95 - 0.26)), 0.05);
-      if (tipK > 0.01) {
-        const ty = cyy - (top - 0.08);
-        const tx = x - 0.14 * clamp(ty / 0.22, 0, 1) ** 2;
-        c = smin(c, roundCone(tx, ty, z, 0.11 * tipK, 0.02 * tipK, 0.22 * tipK + 0.001), 0.04);
+      if (S.turns > 0) {
+        const cyy = y - yt + 0.09;
+        let c = swirl(x, cyy, z, S);
+        if (coreK > 0.001) {
+          const r1 = 0.26 * coreK, r2 = 0.05 * coreK;
+          c = smin(c, roundCone(x, cyy - 0.26, z, r1, r2, max(r1 - r2 + 0.02, S.turns * S.h * 0.95 - 0.26)), 0.05);
+        }
+        if (tipK > 0.01) {
+          const ty = cyy - (top - 0.08);
+          const tx = x - 0.14 * clamp(ty / 0.22, 0, 1) ** 2;
+          c = smin(c, roundCone(tx, ty, z, 0.11 * tipK, 0.02 * tipK, 0.22 * tipK + 0.001), 0.04);
+        }
+        if (c < d) { d = smin(d, c, 0.02); M = 1; }
       }
-      c *= min(1, squash);
-      if (c < d) { d = smin(d, c, 0.02); M = 1; }
-      if (cy < 8) {
+      if (cherryOn) {
         const m = M;
-        const dc = cherry(x, y, z, -0.02, cy + yt - 0.08, 0.05, 0.165, 1);
+        const dc = cherry(x, y, z, WHIP_CHERRY.x, WHIP_CHERRY.y, WHIP_CHERRY.z, WHIP_CHERRY.r, 1);
         if (dc < d) d = dc; else M = m;
       }
       return d * 0.85;
@@ -251,7 +254,7 @@ function sprinkleScene(t, row) {
       const py = y * c - cy * s + axy * d1 * (1 - c);
       const pz = z * c - cz * s + axz * d1 * (1 - c);
       M = 7;
-      return segment(px, py, pz, -0.27, 0, 0, 0.27, 0, 0, 0.1);
+      return segment(px, py, pz, -0.25, 0, 0, 0.25, 0, 0, 0.125);
     },
   };
 }
@@ -317,20 +320,32 @@ function shade(sc, mat, x, y, z, dx, dy, dz) {
 }
 const toByte = (v) => { v = v / (1 + 0.1 * v); return clamp(Math.round(pow(clamp(v, 0, 1), 1 / 2.2) * 255), 0, 255); };
 
-/** Малює кадр сцени в ImageData w×w. cam: eye, target, fov. */
-function renderFrame(sc, cam, w) {
-  const img = new ImageData(w, w), D = img.data;
+const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+
+/**
+ * Малює кадр сцени в ImageData. w — розмір усього кадру; cam: eye, target, fov.
+ * opt.crop = [x0, y0, x1, y1] у частках кадру — малює лише цю ділянку.
+ * opt.layer — окремий шар для анімації на сторінці: матеріали шару (opt.layer.mats) малюються кольором,
+ * а там, де шар затінює решту сцени (порівняно зі сценою opt.layer.base без нього), — чорним з прозорістю.
+ * opt.layer.mode: 'both' (колір і тінь), 'color' (лише колір), 'shadow' (лише тінь).
+ */
+function renderFrame(sc, cam, w, opt = {}) {
+  const [cx0, cy0, cx1, cy1] = opt.crop || [0, 0, 1, 1];
+  const i0 = Math.round(cx0 * w), j0 = Math.round(cy0 * w), i1 = Math.round(cx1 * w), j1 = Math.round(cy1 * w);
+  const cw = i1 - i0, ch = j1 - j0;
+  const img = new ImageData(cw, ch), D = img.data;
+  const L = opt.layer, mode = L ? L.mode || 'both' : 'color';
   const [ex, ey, ez] = cam.eye;
   const [fx, fy, fz] = norm3(cam.target[0] - ex, cam.target[1] - ey, cam.target[2] - ez);
   const [rx, , rz] = norm3(-fz, 0, fx);
   const ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
   const tanH = Math.tan((cam.fov * PI) / 360);
   const [bx, by, bz, br] = sc.bound;
-  for (let j = 0; j < w; j++) {
-    for (let i = 0; i < w; i++) {
+  for (let j = j0; j < j1; j++) {
+    for (let i = i0; i < i1; i++) {
       const sx = ((i + 0.5) / w * 2 - 1) * tanH, sy = (1 - (j + 0.5) / w * 2) * tanH;
       const [dx, dy, dz] = norm3(fx + rx * sx + ux * sy, fy + uy * sy, fz + rz * sx + uz * sy);
-      const k = (j * w + i) * 4;
+      const k = ((j - j0) * cw + (i - i0)) * 4;
       const ox = ex - bx, oy = ey - by, oz = ez - bz;
       const b = ox * dx + oy * dy + oz * dz, h = b * b - (ox * ox + oy * oy + oz * oz - br * br);
       let t = -1;
@@ -338,9 +353,20 @@ function renderFrame(sc, cam, w) {
       if (t > 0) {
         const x = ex + dx * t, y = ey + dy * t, z = ez + dz * t;
         sc.map(x, y, z);
-        const col = shade(sc, M, x, y, z, dx, dy, dz);
-        D[k] = toByte(col[0]); D[k + 1] = toByte(col[1]); D[k + 2] = toByte(col[2]); D[k + 3] = 255;
-      } else if (sc.ground !== undefined && dy < 0) {
+        const mat = M;
+        const own = !L || L.mats.includes(mat);
+        if (own && mode !== 'shadow') {
+          const col = shade(sc, mat, x, y, z, dx, dy, dz);
+          D[k] = toByte(col[0]); D[k + 1] = toByte(col[1]); D[k + 2] = toByte(col[2]); D[k + 3] = 255;
+        } else if (!own && mode !== 'color') {
+          // Наскільки шар затемнює цю точку: тінь і затінення від нього.
+          const full = lum(shade(sc, mat, x, y, z, dx, dy, dz));
+          L.base.map(x, y, z);
+          const bare = lum(shade(L.base, mat, x, y, z, dx, dy, dz));
+          const a = clamp(1 - full / max(bare, 1e-4), 0, 0.85);
+          D[k + 3] = Math.round(a * 255);
+        }
+      } else if (!L && sc.ground !== undefined && dy < 0) {
         // М'яка тінь на «столі»: чорний з прозорістю, щоб лягала на будь-який фон.
         const tg = (sc.ground - ey) / dy;
         const gx = ex + dx * tg, gz = ez + dz * tg;
@@ -390,51 +416,62 @@ function sparkleFrame(ctx, w, t) {
   ctx.restore();
 }
 
-// ---------- Збирання смужки ----------
+// ---------- Збирання ----------
+// Більшість спрайтів — один кадр: рух робить сама сторінка (CSS-перетворення йдуть з частотою екрана).
+// Кадрами малюється лише те, що змінює форму: вершки, які видавлюють у чашку (pipe).
+const DOLLOP_CAM = { eye: [0, 1.3, 3.4], target: [0, 0.68, 0], fov: 33 };
+const CUP_CAM = { eye: [0, 1.25, 3.7], target: [0, -0.05, 0], fov: 40 };
 const SPRITES = {
-  cream: { frames: 24, size: 160, cam: { eye: [0, 1.3, 3.4], target: [0, 0.52, 0], fov: 28.5 }, make: (t) => dollopScene(t, false) },
-  cherry: { frames: 24, size: 160, cam: { eye: [0, 1.3, 3.4], target: [0, 0.74, 0], fov: 31 }, make: (t) => dollopScene(t, true) },
-  hero: { frames: 1, size: 512, cam: { eye: [0, 1.3, 3.4], target: [0, 0.74, 0], fov: 31 }, make: () => dollopScene(0, true) },
-  whip: { frames: 36, size: 192, cam: { eye: [0, 1.25, 3.7], target: [0, -0.05, 0], fov: 40 }, make: (t) => whipScene(t) },
-  berry: { frames: 16, size: 96, cam: { eye: [0, 0.25, 2.4], target: [0, 0.12, 0], fov: 30 }, make: (t) => berryScene(t) },
-  sprinkles: { frames: 12, size: 64, rows: 5, cam: { eye: [0, 0, 2.2], target: [0, 0, 0], fov: 30 }, make: (t, row) => sprinkleScene(t, row) },
-  sparkle: { frames: 12, size: 64, flat: sparkleFrame },
+  // Шапка вершків і окремо вишня на ній (з тінню на вершках) — щоб вишня могла хитатися сама.
+  dollop: { size: 320, cam: DOLLOP_CAM, make: () => dollopScene(0, false) },
+  'dollop-cherry': { size: 320, cam: DOLLOP_CAM, make: () => dollopScene(0, true), layer: { mats: [2, 3], base: dollopScene(0, false) } },
+  hero: { size: 512, cam: DOLLOP_CAM, make: () => dollopScene(0, true) },
+  // Завантаження: порожня чашка, кадри вершків (з тінню на каву й чашку), вишня і її тінь на вершках.
+  cup: { size: 384, cam: CUP_CAM, make: () => whipScene(-1) },
+  pipe: { size: 384, frames: 60, cols: 10, crop: [0.25, 0.21, 0.75, 0.61], cam: CUP_CAM, make: (t) => whipScene(t), layer: { mats: [1], base: whipScene(-1) } },
+  drop: { size: 384, crop: [0.38, 0.05, 0.62, 0.3], cam: CUP_CAM, make: () => whipScene(1, true), layer: { mats: [2, 3], base: whipScene(1), mode: 'color' } },
+  'drop-shadow': { size: 384, crop: [0.38, 0.05, 0.62, 0.3], cam: CUP_CAM, make: () => whipScene(1, true), layer: { mats: [2, 3], base: whipScene(1), mode: 'shadow' } },
+  // Частинки для сторіс.
+  berry: { size: 160, cam: { eye: [0, 0.25, 2.4], target: [0, 0.12, 0], fov: 30 }, make: () => berryScene(0.06) },
+  sprinkles: { size: 96, frames: 5, cam: { eye: [0, 0, 2.2], target: [0, 0, 0], fov: 30 }, make: (t, f) => sprinkleScene((0.55 - f * 0.7) / PI, f) },
+  sparkle: { size: 128, flat: (ctx, w) => sparkleFrame(ctx, w, 0.5) },
 };
 
 function build(name, debug) {
   const spec = debug ? { ...SPRITES[name], ...debug } : SPRITES[name];
-  const ss = 2, w = spec.size * ss, rows = spec.rows || 1;
+  const frames = spec.frames || 1, cols = spec.cols || frames, rows = Math.ceil(frames / cols);
+  const [x0, y0, x1, y1] = spec.crop || [0, 0, 1, 1];
+  const ss = 2, w = spec.size * ss;
+  const cw = Math.round((x1 - x0) * spec.size), ch = Math.round((y1 - y0) * spec.size);
   const sheet = document.createElement('canvas');
-  sheet.width = spec.size * spec.frames;
-  sheet.height = spec.size * rows;
+  sheet.width = cw * cols;
+  sheet.height = ch * rows;
   const out = sheet.getContext('2d');
   out.imageSmoothingEnabled = true;
   out.imageSmoothingQuality = 'high';
   const big = document.createElement('canvas');
-  big.width = w; big.height = w;
+  big.width = Math.round((x1 - x0) * w); big.height = Math.round((y1 - y0) * w);
   const bctx = big.getContext('2d');
-  for (let row = 0; row < rows; row++) {
-    for (let f = 0; f < spec.frames; f++) {
-      const t = debug ? debug.t : f / spec.frames;
-      if (spec.flat) spec.flat(bctx, w, t);
-      else bctx.putImageData(renderFrame(spec.make(t, row), spec.cam, w), 0, 0);
-      out.drawImage(big, 0, 0, w, w, f * spec.size, row * spec.size, spec.size, spec.size);
-    }
+  for (let f = 0; f < frames; f++) {
+    const t = debug && debug.t !== undefined ? debug.t : frames > 1 ? f / (frames - 1) : 0;
+    if (spec.flat) spec.flat(bctx, w, t);
+    else bctx.putImageData(renderFrame(spec.make(t, f), spec.cam, w, { crop: spec.crop, layer: spec.layer }), 0, 0);
+    out.drawImage(big, 0, 0, big.width, big.height, (f % cols) * cw, Math.floor(f / cols) * ch, cw, ch);
   }
   return sheet;
 }
 
-const only = new URLSearchParams(location.search).get('only');
+const qs = new URLSearchParams(location.search);
+const only = qs.get('only');
 const t0 = performance.now();
 const names = only ? [only] : Object.keys(SPRITES);
 const result = {};
-// Налагодження: ?only=whip&frame=30&size=480 — один великий кадр.
-const qs = new URLSearchParams(location.search);
-const debug = qs.has('frame') ? { frames: 1, rows: 1, t: Number(qs.get('frame')) / SPRITES[only].frames, size: Number(qs.get('size') || 480) } : null;
+// Налагодження: ?only=pipe&frame=30&size=640 — один великий кадр.
+const debug = qs.has('frame') ? { frames: 1, cols: 1, t: Number(qs.get('frame')) / ((SPRITES[only].frames || 1) - 1 || 1), size: Number(qs.get('size') || 480) } : null;
 for (const n of names) result[n] = build(n, debug).toDataURL('image/webp', 0.86);
 document.getElementById('meta').textContent = JSON.stringify({
   ms: Math.round(performance.now() - t0),
-  sprites: Object.fromEntries(names.map((n) => [n, { frames: SPRITES[n].frames, size: SPRITES[n].size, rows: SPRITES[n].rows || 1 }])),
+  sprites: Object.fromEntries(names.map((n) => [n, { frames: SPRITES[n].frames || 1, cols: SPRITES[n].cols || SPRITES[n].frames || 1, size: SPRITES[n].size, crop: SPRITES[n].crop || null }])),
 });
 document.getElementById('out').value = only ? result[only] : JSON.stringify(result);
 document.getElementById('out').textContent = document.getElementById('out').value;
