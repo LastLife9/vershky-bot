@@ -4,6 +4,9 @@
 //   npm run import -- <шлях до result.json> --dry-run      показати, що в файлі, нічого не записуючи
 //   npm run import -- <шлях до result.json>                імпортувати в базу Cloudflare
 //   npm run import -- <файл> --local [--persist-to <тека>] імпортувати в локальну базу
+//   npm run import -- <файл> --max-files 1                 записати лише першу частину (перевірка)
+//
+// Імпортує від найновіших повідомлень до найстаріших, разом з виходами з групи й вогниками (для нагород).
 //
 // Записує не більше 60 000 рядків за добу (UTC), спільно з імпортом через Mini App, щоб лишити запас
 // безкоштовного ліміту D1 для живих оновлень. Велику історію запускайте кілька днів поспіль з тим самим файлом:
@@ -27,7 +30,9 @@ const option = (name) => {
   const i = args.indexOf(name);
   return i >= 0 ? args[i + 1] : undefined;
 };
-const file = args.find((a, i) => !a.startsWith("--") && !["--persist-to", "--group"].includes(args[i - 1]));
+const file = args.find((a, i) => !a.startsWith("--") && !["--persist-to", "--group", "--max-files"].includes(args[i - 1]));
+// Скільки файлів SQL записати за цей запуск (для перевірки на кількох частинах); за замовчуванням — до добового ліміту.
+const maxFiles = Number(option("--max-files") ?? Infinity);
 if (!file) {
   console.error("Вкажіть шлях до result.json: npm run import -- <файл> [--dry-run] [--local]");
   process.exit(1);
@@ -43,14 +48,23 @@ if (!Number.isSafeInteger(groupId)) {
 const tmp = mkdtempSync(join(tmpdir(), "tg-import-"));
 process.on("exit", () => rmSync(tmp, { recursive: true, force: true }));
 
-/** Виконує SQL (рядок або файл) у D1 і повертає масив результатів wrangler --json. */
-function d1(sql) {
-  const path = join(tmp, `q${Date.now()}${randomInt(1e6)}.sql`);
-  writeFileSync(path, sql);
+/**
+ * Виконує SQL у D1 і повертає масив результатів wrangler --json.
+ * Запис іде файлом (--file): у віддаленій базі він повертає лише підсумок («Rows written»), а не рядки.
+ * Тому читання (read = true) — через --command: так приходять самі рядки.
+ */
+function d1(sql, read = false) {
   const where = local ? ["--local", ...(persistTo ? ["--persist-to", persistTo] : [])] : ["--remote"];
+  let what;
+  if (read) what = ["--command", sql];
+  else {
+    const path = join(tmp, `q${Date.now()}${randomInt(1e6)}.sql`);
+    writeFileSync(path, sql);
+    what = ["--file", path];
+  }
   const out = execFileSync(
     process.execPath,
-    [join(root, "node_modules", "wrangler", "bin", "wrangler.js"), "d1", "execute", "tg-stats", ...where, "--file", path, "--json"],
+    [join(root, "node_modules", "wrangler", "bin", "wrangler.js"), "d1", "execute", "tg-stats", ...where, ...what, "--json"],
     { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024, env: { ...process.env, WRANGLER_HIDE_BANNER: "true" } },
   );
   // Перед JSON wrangler друкує хід завантаження файлу.
@@ -99,8 +113,8 @@ if (parsed.topics.length) {
 
 // ---------- Що вже є в базі ----------
 const [existingRes, usageRes] = [
-  d1(`SELECT message_id, topic_id IS NULL AS no_topic FROM messages WHERE chat_id = ${groupId} AND message_id BETWEEN ${parsed.minId} AND ${parsed.maxId};`),
-  d1(`SELECT rows FROM import_usage WHERE day = '${new Date().toISOString().slice(0, 10)}';`),
+  d1(`SELECT message_id, topic_id IS NULL AS no_topic FROM messages WHERE chat_id = ${groupId} AND message_id BETWEEN ${parsed.minId} AND ${parsed.maxId};`, true),
+  d1(`SELECT rows FROM import_usage WHERE day = '${new Date().toISOString().slice(0, 10)}';`, true),
 ];
 const existing = new Set(rowsOf(existingRes).map((r) => r.message_id));
 // Повідомлення, які бот записав без теми: імпорт допише їм тему з файлу.
@@ -115,6 +129,31 @@ console.log(`Ліміт імпорту на сьогодні: використа
 if (flag("--dry-run") || todo + topicFixes === 0) process.exit(0);
 
 // ---------- Імпорт ----------
+// Виходи з групи й вогники (хто кому ставив 🔥) — один раз на кожен запуск, як у Mini App; повторно нічого не пишуть.
+// Імена тих, хто вийшов, нічого не написавши, теж беремо звідси.
+{
+  const leaverNames = [...(parsed.leavers ?? [])].map(([id, name]) => [id, String(name).slice(0, 200)]);
+  const written = writtenOf(
+    d1(`
+INSERT OR IGNORE INTO senders (id, name, username, updated_at)
+  SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), NULL, 0 FROM json_each(${lit(JSON.stringify(leaverNames))});
+INSERT OR IGNORE INTO leaves (chat_id, user_id, date)
+  SELECT ${groupId}, json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(${lit(JSON.stringify(parsed.leaves ?? []))});
+INSERT INTO fire_pairs (chat_id, author_id, reactor_id, first_date)
+  SELECT ${groupId}, json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]')
+  FROM json_each(${lit(JSON.stringify(parsed.fires ?? []))}) WHERE json_extract(value, '$[0]') <> json_extract(value, '$[1]')
+  ON CONFLICT (chat_id, author_id, reactor_id) DO UPDATE SET first_date = excluded.first_date
+  WHERE excluded.first_date < fire_pairs.first_date;
+DELETE FROM stats_cache WHERE chat_id = ${groupId};
+`),
+  );
+  if (written > 0) {
+    d1(`INSERT INTO import_usage (day, rows) VALUES ('${new Date().toISOString().slice(0, 10)}', ${written}) ON CONFLICT (day) DO UPDATE SET rows = rows + excluded.rows;`);
+    used += written;
+  }
+  console.log(`Виходи з групи: ${parsed.leaves?.length ?? 0}, пар 🔥: ${parsed.fires?.length ?? 0} · записано рядків: ${written}`);
+}
+
 // Частини, де нема чого робити, пропускаємо; решту складаємо у файли по ~MESSAGES_PER_FILE повідомлень.
 const pending = [...chunks(parsed)].filter((c) => c.messages.some(needsWork));
 const files = [];
@@ -125,6 +164,9 @@ for (const c of pending) {
     last.messages += c.messages.length;
   } else files.push({ parts: [c], messages: c.messages.length });
 }
+// Від найновіших до найстаріших: велика історія йде кілька днів, і так вона весь час без пропуску стикується
+// з живими даними — інакше між імпортованим і сьогоднішнім лишалася б «тиша» і хибні «Не писати тиждень».
+files.reverse();
 
 function chunkSql(c) {
   // Номер частини: реакції з експорту додаються лише до повідомлень, щойно доданих цією частиною.
@@ -156,13 +198,13 @@ INSERT OR IGNORE INTO reaction_totals (chat_id, message_id, reaction, cnt)
 }
 
 const countSql = `SELECT COUNT(*) AS n FROM messages WHERE chat_id = ${groupId};`;
-const before = Number(rowsOf(d1(countSql))[0]?.n) || 0;
+const before = Number(rowsOf(d1(countSql, true))[0]?.n) || 0;
 let perMessage = 12; // оцінка записів на повідомлення до першого справжнього виміру
 let done = 0;
 let writtenTotal = 0;
 let stopped = false;
 
-for (const f of files) {
+for (const f of files.slice(0, maxFiles)) {
   const left = IMPORT_DAILY_ROWS - used;
   if (left < f.messages * perMessage) {
     stopped = true;
@@ -178,7 +220,7 @@ for (const f of files) {
   console.log(`  ${done} / ${pending.reduce((s, c) => s + c.messages.length, 0)} повідомлень · записано рядків: ${writtenTotal}`);
 }
 
-const after = Number(rowsOf(d1(countSql))[0]?.n) || 0;
+const after = Number(rowsOf(d1(countSql, true))[0]?.n) || 0;
 console.log(`\nДодано повідомлень: ${after - before}. Записано рядків у базу: ${writtenTotal}.`);
 if (stopped) {
   console.log(`Добовий ліміт імпорту вичерпано. Запустіть цю саму команду завтра (після 00:00 UTC), щоб продовжити.`);
