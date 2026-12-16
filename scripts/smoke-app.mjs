@@ -156,6 +156,11 @@ check(
 );
 check("Олена: реакції 👍 і ❤", JSON.stringify(s?.periods?.week?.me?.reactions?.map((x) => x[0]).sort()) === JSON.stringify(["❤", "👍"]), JSON.stringify(s?.periods?.week?.me?.reactions));
 check("у Олени є підсумок року", s?.wrap?.msgs === 2 && s.wrap.year === new Date().getFullYear(), JSON.stringify(s?.wrap));
+check(
+  "є підсумок року групи",
+  s?.groupWrap?.year === new Date().getFullYear() && s.groupWrap.msgs >= 3 && s.groupWrap.members >= 2 && Array.isArray(s.groupWrap.month),
+  JSON.stringify(s?.groupWrap),
+);
 
 await react(GROUP, BOB, 100, ["👍"], []);
 s = await stats(ALICE);

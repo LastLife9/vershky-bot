@@ -65,19 +65,24 @@ button:disabled{cursor:default}
 .top .icon-btn,.band .icon-btn{background:rgba(58,34,20,.08);color:var(--cream-ink)}
 .icon-btn svg{width:20px;height:20px}
 /* Край вершків з краплями — 3D-картинка, що повторюється кожні 480 px; згори вона плавно переходить у колір шапки.
-   Під час появи краплі «стікають» униз; з двох найдовших час від часу набирається й падає крапелька. */
+   Під час появи краплі «стікають» униз. На кінчику довгої краплі час від часу набирається крапелька:
+   набухає, витягується, відривається, падає на перемикач вкладок і розтікається по ньому. */
 .drips{position:absolute;left:0;right:0;top:calc(100% - 21px);height:210px;pointer-events:none;background:url(sprites/header.webp) repeat-x 50% 0/480px auto;clip-path:inset(0 0 calc(100% - 22px) 0)}
 .in .drips,.band .drips{animation:drips-in 1.2s var(--out) .12s both}
 @keyframes drips-in{from{clip-path:inset(0 0 calc(100% - 22px) 0)}to{clip-path:inset(0 0 0 0)}}
-.dd{position:absolute;top:0;width:var(--s);height:var(--s);background:url(sprites/droplet.webp) center/contain no-repeat;transform-origin:50% 8%;opacity:0;will-change:transform;animation:droplet var(--T) linear var(--D) infinite}
+/* Крапелька — droplet.webp (освітлена так само, як край шапки); її кругла частина спершу ховається в кінчику краплі на картинці.
+   --r — радіус кінчика, --fall — відстань від кінчика до перемикача, на який вона падає. */
+.dd{position:absolute;width:var(--s);height:var(--s);background:url(sprites/droplet.webp) center/contain no-repeat;transform-origin:50% 71.5%;opacity:0;will-change:transform,opacity;animation:droplet var(--T) linear var(--D) infinite}
 @keyframes droplet{
- 0%,56%{opacity:0;transform:translateY(calc(var(--hang)*.15)) scale(.3)}
- 57%{opacity:1;transform:translateY(calc(var(--hang)*.15)) scale(.3);animation-timing-function:cubic-bezier(.45,0,.55,1)}
- 80%{opacity:1;transform:translateY(var(--hang)) scale(1,1.04);animation-timing-function:cubic-bezier(.55,0,.9,.4)}
- 92%{opacity:1;transform:translateY(calc(var(--hang) + 120px)) scale(.86,1.18)}
- 94%,100%{opacity:0;transform:translateY(calc(var(--hang) + 120px)) scale(.86,1.18)}}
+ 0%{opacity:0;transform:scale(.4)}
+ 4%{opacity:1;transform:scale(.4);animation-timing-function:cubic-bezier(.45,0,.55,1)}
+ 44%{opacity:1;transform:translateY(calc(var(--r)*.55)) scale(.97,1);animation-timing-function:cubic-bezier(.5,0,.9,.5)}
+ 52%{opacity:1;transform:translateY(calc(var(--r)*1.1)) scale(.86,1.2);animation-timing-function:cubic-bezier(.55,0,1,.55)}
+ 56%{opacity:1;transform:translateY(var(--fall)) scale(.88,1.14);animation-timing-function:cubic-bezier(.2,.7,.4,1)}
+ 57.2%{opacity:1;transform:translateY(calc(var(--fall) + var(--r)*.62)) scale(1.75,.36);animation-timing-function:cubic-bezier(.2,.6,.4,1)}
+ 64%,100%{opacity:0;transform:translateY(calc(var(--fall) + var(--r)*.8)) scale(2.3,.2)}}
 
-.main{padding:56px var(--page) 0}
+.main{padding:68px var(--page) 0}
 
 /* ---------- Перемикачі: один компонент; повзунок їде під вибрану кнопку ---------- */
 .seg{position:relative;display:flex;background:var(--soft);border-radius:var(--r-ctl);padding:3px;isolation:isolate}
@@ -95,7 +100,7 @@ button:disabled{cursor:default}
 .card,.kpi,.board,.list{background:var(--card);border:.5px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow)}
 .card{padding:var(--p)}
 #tab-me,#tab-ch,#tab-set{padding-top:var(--page)}
-.wrap-entry:not(.hidden)+.me,.me+.kpis{margin-top:var(--gap)}
+.wrap-entry:not(.hidden)+.me,.wrap-entry:not(.hidden)+.kpis,.me+.kpis{margin-top:var(--gap)}
 .sec{display:flex;align-items:center;justify-content:space-between;gap:var(--gap);min-height:30px;margin:var(--sec) 0 10px;font-size:17px;font-weight:800}
 .sec>span{min-width:0}
 .enter>*{animation:rise var(--t-in) var(--out) both;animation-delay:calc(var(--d,0)*var(--step))}
@@ -313,6 +318,7 @@ button.kv:active:not(:disabled){transform:none;opacity:.6}
     </section>
 
     <section id="tab-ch" class="hidden">
+      <button class="wrap-entry hidden" id="wrapBtnG"><span class="lead" id="wrapIconG"></span><span class="wl display" id="wrapLabelG"></span><span class="chev" aria-hidden="true">›</span></button>
       <div class="kpis">
         <div class="kpi"><p class="l">Повідомлення</p><p class="v display" id="ck1" data-num>0</p><p class="d" id="cd1"></p></div>
         <div class="kpi"><p class="l">Реакції</p><p class="v display" id="ck2" data-num>0</p><p class="d" id="cd2"></p></div>
@@ -445,19 +451,26 @@ function api(path,opts={}){
 function showState(html){['nav','tab-me','tab-ch','tab-set'].forEach(id=>$(id).classList.add('hidden'));$('state').innerHTML=html;$('state').classList.remove('hidden')}
 
 // ---------- Шапка: край вершків і крапельки ----------
-/** Де на header.webp (період 480 px) закінчуються найдовші краплі: [x, низ від верху картинки, радіус краплі, період, затримка]. Числа друкує npm run sprites. */
-const DROPS=[[303,69.7,9,9,2.4],[74,58.8,8,12.5,6.8]];
-function drips(el){
- const W=el.clientWidth||innerWidth,x0=W/2-240;let h='';
- for(const [dx,yb,r,T,D] of DROPS)for(let k=-1;k<=Math.ceil(W/480);k++){
-  const x=x0+dx+k*480;if(x<-10||x>W+10)continue;
-  // Крапелька — картинка droplet.webp: низ на 93% висоти, радіус — 21% висоти.
-  const s=Math.round(r*.78/.215),hang=Math.round(s*.86-4);
-  h+=`<i class="dd" style="left:${Math.round(x-s/2)}px;top:${(yb-.93*s).toFixed(1)}px;--s:${s}px;--hang:${hang}px;--T:${T}s;--D:${(D+k*1.9).toFixed(1)}s"></i>`}
+/** Довгі краплі на header.webp (період 480 px): [x, низ від верху картинки, радіус кінчика, період, затримка]. Числа друкує npm run sprites. */
+const DROPS=[[185,49.4,7,8.5,1.4],[303,69.7,9,11,4.6],[420,60.3,8,9.5,3],[74,58.8,8,12,6.6]];
+/**
+ * Розставляє крапельки під краєм шапки. Вони падають на перемикач вкладок, тож з'являються лише над ним
+ * (не ближче 20 px до його країв) і лише тоді, коли він на екрані. Не більше трьох одночасно.
+ */
+function drips(el,drops){
+ const W=el.clientWidth||innerWidth,x0=W/2-240,nav=$('nav');let h='',n=0;
+ if(drops&&!nav.classList.contains('hidden')){
+  const box=el.getBoundingClientRect(),b=nav.getBoundingClientRect(),left=b.left-box.left+20,right=b.right-box.left-20,surface=b.top-box.top;
+  for(const [dx,tip,r,T,D] of DROPS)for(let k=-1;k<=Math.ceil(W/480);k++){
+   const x=x0+dx+k*480;if(x<left||x>right||n>=3)continue;n++;
+   // droplet.webp: низ краплі на 93% висоти картинки, радіус — 21,5%; кругла частина в спокої збігається з кінчиком.
+   const s=Math.round(r*.9/.215),top=tip-r-.715*s;
+   h+=`<i class="dd" style="left:${(x-s/2).toFixed(1)}px;top:${top.toFixed(1)}px;--s:${s}px;--r:${r}px;--fall:${(surface-tip).toFixed(1)}px;--T:${T}s;--D:${(D+k*2.3).toFixed(1)}s"></i>`}
+ }
  el.innerHTML=h}
 /** Шапка з'являється, коли її картинки готові: логотип пружно, краплі стікають униз. */
-Promise.race([Promise.all(['sprites/header.webp','sprites/logo.webp'].map(picture)),wait(1500)]).catch(()=>{}).then(()=>{drips($('drips'));$('top').classList.add('in')});
-let resizeT;addEventListener('resize',()=>{clearTimeout(resizeT);resizeT=setTimeout(()=>{drips($('drips'));if(!$('story').classList.contains('hidden'))drips($('storyDrips'));placeAll()},150)});
+Promise.race([Promise.all(['sprites/header.webp','sprites/logo.webp'].map(picture)),wait(1500)]).catch(()=>{}).then(()=>$('top').classList.add('in'));
+let resizeT;addEventListener('resize',()=>{clearTimeout(resizeT);resizeT=setTimeout(()=>{drips($('drips'),true);if(!$('story').classList.contains('hidden'))drips($('storyDrips'));placeAll()},150)});
 
 /** Шапка вершків з номером місця; у першого — з вишнею. Кожна гойдається у свій момент, від дотику підстрибує. */
 function dollop(rank,size,label=true){
@@ -600,6 +613,7 @@ function tab(t){cur=t;$('tabs').$set(t);
  placeAll();enter(sec)}
 function view(v){const set=v==='set';if(tg){set?tg.BackButton.show():tg.BackButton.hide()}
  $('nav').classList.toggle('hidden',set);$('gear').classList.toggle('hidden',set||!DATA.user.admin||DEMO);$('tab-set').classList.toggle('hidden',!set);
+ drips($('drips'),true);
  if(set){$('tab-me').classList.add('hidden');$('tab-ch').classList.add('hidden');enter($('tab-set'))}else{if($('nav').dataset.shown!=='1'){$('nav').dataset.shown='1';enterNav()}tab(cur)}}
 /** Перемикачі з'являються тим самим рухом, що й блоки, на крок раніше за вміст. */
 function enterNav(){const n=$('nav');[...n.children].forEach((c,i)=>c.style.setProperty('--d',0));if(!RM){n.classList.remove('enter');void n.offsetWidth;n.classList.add('enter')}}
@@ -608,7 +622,9 @@ const sheetOpen=()=>$('overlay').classList.contains('open');
 const closeSheet=()=>$('overlay').classList.remove('open');
 
 // ---------- «Ваш рік у Вершках» ----------
-let WRAP=[],si=0;
+/** Відкритий підсумок: картки і заголовок для картинки в сторіс. */
+let WRAP=[],WRAP_TITLE='',si=0;
+const units=(n,...f)=>`${fmt(n)} ${plural(n,...f)}`;
 function buildWrap(w){
  const s=[{lbl:`Ваш ${w.year} у Вершках`,big:w.msgs,sub:plural(w.msgs,'повідомлення','повідомлення','повідомлень')+' за рік',num:true}];
  if(w.month)s.push({lbl:'Найактивніший місяць',big:w.month[0],sub:`${fmt(w.month[1])} ${plural(w.month[1],'повідомлення','повідомлення','повідомлень')}`});
@@ -616,6 +632,17 @@ function buildWrap(w){
  s.push({lbl:'Ваше місце',big:w.rank,sub:`з ${w.of} ${plural(w.of,'учасника','учасників','учасників')} за реакціями`,num:true,rank:w.rank});
  return s.map((x,i)=>({...x,...SLIDES[i%SLIDES.length]}));
 }
+/** Рік групи — для всіх учасників, навіть без власних повідомлень. */
+function buildGroupWrap(g){
+ const s=[{lbl:`${g.year} у Вершках`,big:g.msgs,sub:plural(g.msgs,'повідомлення','повідомлення','повідомлень')+' у групі за рік',num:true}];
+ if(g.month)s.push({lbl:'Найактивніший місяць',big:g.month[0],sub:units(g.month[1],'повідомлення','повідомлення','повідомлень')});
+ if(g.reaction)s.push({lbl:'Реакція року',big:emo(g.reaction[0]),sub:`${units(g.reaction[1],'раз','рази','разів')}`});
+ if(g.top)s.push({lbl:'Найбільше реакцій',big:g.top[0],sub:units(g.top[1],'реакція','реакції','реакцій')+' за рік'});
+ s.push({lbl:'Писали в групі',big:g.members,sub:plural(g.members,'учасник','учасники','учасників')+' цього року',num:true});
+ return s.map((x,i)=>({...x,...SLIDES[i%SLIDES.length]}));
+}
+/** Особистий підсумок, якщо ви писали цього року; інакше — рік групи. */
+const wrapKind=()=>DATA.wrap?'me':DATA.groupWrap?'group':null;
 // Частинки в сторіс: [left %, top %, розмір, вид]; spr0…spr4 — посипка різних кольорів.
 const PARTS=[[7,13,46,'berry'],[76,16,40,'spr0'],[47,29,30,'sparkle'],[85,47,48,'berry'],[3,60,40,'spr1'],[60,70,36,'spr2'],[79,84,36,'sparkle'],[22,88,40,'spr3'],[30,21,34,'spr4'],[66,39,26,'sparkle'],[12,40,28,'sparkle'],[52,90,30,'spr1']];
 function bubbles(){$('bubbles').innerHTML=PARTS.map(([l,t,s,k],i)=>{
@@ -634,7 +661,10 @@ function story(i){si=i;const w=WRAP[i],st=$('story');st.style.setProperty('--sbg
  $('storyFoot').classList.toggle('hidden',i!==WRAP.length-1);
  const b=$('sBars').querySelector('i.cur b');if(b&&i<WRAP.length-1)b.addEventListener('animationend',()=>{if(si===i&&!$('story').classList.contains('hidden'))story(i+1)},{once:true});
 }
-function openStory(i){$('story').classList.remove('hidden');document.body.style.overflow='hidden';drips($('storyDrips'));bubbles();if(tg)tg.BackButton.show();story(i||0)}
+function openStory(kind){
+ const me=kind==='me',w=me?DATA.wrap:DATA.groupWrap;if(!w)return;
+ WRAP=me?buildWrap(w):buildGroupWrap(w);WRAP_TITLE=me?`Мій ${w.year} у Вершках`:`${w.year} у Вершках`;
+ $('story').classList.remove('hidden');document.body.style.overflow='hidden';drips($('storyDrips'));bubbles();if(tg)tg.BackButton.show();story(0)}
 function closeStory(){$('story').classList.add('hidden');document.body.style.overflow='';view(cur)}
 let downAt=0;
 $('story').addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;downAt=Date.now();$('story').classList.add('paused')});
@@ -642,7 +672,7 @@ $('story').addEventListener('pointerup',e=>{if(e.target.closest('button')||!down
  const r=$('story').getBoundingClientRect();hap.sel();if(e.clientX-r.left<r.width/3){if(si>0)story(si-1)}else if(si<WRAP.length-1)story(si+1)});
 $('story').addEventListener('pointercancel',()=>{downAt=0;$('story').classList.remove('paused')});
 onTap($('storyX'),closeStory);onTap($('storyDone'),closeStory);
-onTap($('wrapBtn'),()=>openStory(0));
+onTap($('wrapBtn'),()=>openStory(wrapKind()));onTap($('wrapBtnG'),()=>openStory('group'));
 
 /** Картинка 1080×1920 для сторіс: шоколадний фон, кремова шапка з краплями й логотипом, усі картки року. */
 const HERO=new Image();HERO.src='sprites/hero.webp';
@@ -658,7 +688,7 @@ async function storyImage(){
  if(logo)x.drawImage(logo,72,64,logo.width/logo.height*104,104);
  if(HERO.naturalWidth)x.drawImage(HERO,W-300,0,282,282);
  const font='ui-rounded,"SF Pro Rounded","Segoe UI",Roboto,sans-serif';
- x.fillStyle='#3a2214';x.globalAlpha=.7;x.font=`700 40px ${font}`;x.fillText(`Мій ${DATA.wrap.year} у Вершках`,84,214);x.globalAlpha=1;
+ x.fillStyle='#3a2214';x.globalAlpha=.7;x.font=`700 40px ${font}`;x.fillText(WRAP_TITLE,84,214);x.globalAlpha=1;
  let y=560;
  for(const w of WRAP){
   x.fillStyle='#ffe9c9';x.globalAlpha=.75;x.font=`500 40px ${font}`;x.fillText(w===WRAP[0]?'За рік':w.lbl,90,y);x.globalAlpha=1;
@@ -742,10 +772,12 @@ async function fetchStats(){
 }
 function applyStats(){
  $('meName').textContent=DATA.user.name;$('ava').textContent=(DATA.user.name.trim()[0]||'?').toUpperCase();
- if(DATA.wrap){WRAP=buildWrap(DATA.wrap);$('wrapLabel').textContent=`Ваш ${DATA.wrap.year} у Вершках`;
-  $('wrapIcon').innerHTML=dollop(1,40,false);
-  $('shareBtn').classList.toggle('hidden',DEMO||!(tg&&tg.shareToStory&&tg.isVersionAtLeast&&tg.isVersionAtLeast('7.8')))}
- $('wrapBtn').classList.toggle('hidden',!DATA.wrap);
+ // Підсумок року: на «Моя» — ваш (або групи, якщо ви ще не писали), на «Група» — групи.
+ const kind=wrapKind(),gw=DATA.groupWrap;
+ if(kind){$('wrapLabel').textContent=kind==='me'?`Ваш ${DATA.wrap.year} у Вершках`:`${gw.year} у Вершках`;if(!$('wrapIcon').firstChild)$('wrapIcon').innerHTML=dollop(1,40,false)}
+ if(gw){$('wrapLabelG').textContent=`${gw.year} у Вершках`;if(!$('wrapIconG').firstChild)$('wrapIconG').innerHTML=dollop(1,40,false)}
+ $('wrapBtn').classList.toggle('hidden',!kind);$('wrapBtnG').classList.toggle('hidden',!gw);
+ $('shareBtn').classList.toggle('hidden',DEMO||!(tg&&tg.shareToStory&&tg.isVersionAtLeast&&tg.isVersionAtLeast('7.8')));
  render();
 }
 async function reload(){await fetchStats();applyStats();if(!$('tab-set').classList.contains('hidden'))return;refresh()}
@@ -806,7 +838,7 @@ async function start(){
  const sp=tg?tg.initDataUnsafe&&tg.initDataUnsafe.start_param:qs.get('startapp');
  if(sp==='group')cur='ch';
  view('main');
- if(sp==='wrap'&&DATA.wrap)openStory(0);
+ if(sp==='wrap'&&wrapKind())openStory(wrapKind());
 }
 start();
 </script>

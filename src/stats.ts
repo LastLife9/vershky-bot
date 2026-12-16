@@ -78,6 +78,17 @@ export interface Wrap {
   of: number;
 }
 
+/** Рік групи: бачить кожен учасник, навіть якщо сам ще нічого не писав. */
+export interface GroupWrap {
+  year: number;
+  msgs: number;
+  month: [string, number] | null;
+  reaction: [string, number] | null;
+  members: number;
+  /** Хто отримав найбільше реакцій за рік: ім'я і кількість. */
+  top: [string, number] | null;
+}
+
 /** Уся статистика групи; кешується в базі, а кожен глядач отримує з неї свою частину. */
 export interface Model {
   today: number;
@@ -85,6 +96,7 @@ export interface Model {
   names: Record<string, string>;
   periods: Record<PeriodName, { labels: string[]; group: GroupPeriod; authors: Record<string, MePeriod> }>;
   wraps: Record<string, Wrap>;
+  groupWrap?: GroupWrap | null;
   /** У групі є теми форуму (бот бачив хоч одну). */
   forum: boolean;
 }
@@ -307,7 +319,22 @@ export function buildModel(
     };
   });
 
-  return { today, since, names, periods, wraps, forum: topicRows.length > 0 || topicInfo.length > 0 };
+  const gm = y.group.series[0];
+  const gBest = gm.reduce((bi, v, m, a) => (v > a[bi] ? m : bi), 0);
+  const [gReaction] = top(y.group.reactions, 1);
+  const groupWrap: GroupWrap | null =
+    y.group.msgs > 0
+      ? {
+          year,
+          msgs: y.group.msgs,
+          month: [MONTHS[gBest], gm[gBest]],
+          reaction: gReaction ?? null,
+          members: [...y.byAuthor.values()].filter((t) => t.msgs > 0).length,
+          top: yearBoard[0] && yearBoard[0][2] > 0 ? [yearBoard[0][1], yearBoard[0][2]] : null,
+        }
+      : null;
+
+  return { today, since, names, periods, wraps, groupWrap, forum: topicRows.length > 0 || topicInfo.length > 0 };
 }
 
 /** Частина статистики для одного глядача. */
@@ -317,5 +344,5 @@ export function viewFor(model: Model, userId: number) {
   for (const [name, p] of Object.entries(model.periods)) {
     periods[name] = { labels: p.labels, group: p.group, me: p.authors[id] ?? null };
   }
-  return { today: model.today, since: model.since, forum: model.forum ?? false, periods, wrap: model.wraps[id] ?? null };
+  return { today: model.today, since: model.since, forum: model.forum ?? false, periods, wrap: model.wraps[id] ?? null, groupWrap: model.groupWrap ?? null };
 }
