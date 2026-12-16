@@ -58,7 +58,7 @@ button:disabled{cursor:default}
 /* Колір шапки дорівнює рівній грані на картинці header.webp (npm run sprites пише його в консоль). */
 .top{position:relative;z-index:3;background:var(--cream);color:var(--cream-ink);padding:12px var(--page) 10px}
 .row1{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;height:44px;max-width:calc(480px - 2*var(--page));margin:0 auto}
-.logo{display:block;height:36px;width:auto;opacity:0}
+.logo{display:block;height:32px;width:auto;opacity:0}
 .top.in .logo{animation:logo-in .7s var(--spring) both}
 @keyframes logo-in{from{opacity:0;transform:translateY(-8px) scale(.92)}to{opacity:1;transform:none}}
 .icon-btn{width:36px;height:36px;border-radius:50%;border:none;background:var(--soft);color:var(--text);display:flex;align-items:center;justify-content:center;flex:none;padding:0}
@@ -229,25 +229,32 @@ button.kv:active:not(:disabled){transform:none;opacity:.6}
 .state p+p{margin-top:8px}
 .state .soon{font-size:26px;font-weight:800;margin-top:28vh}
 
-/* Заставка: чашка, кадри вершків на canvas, вишня і її тінь окремими шарами. */
-.loader{position:relative;width:156px;height:156px;margin:0 auto 4px;opacity:0;transform:scale(.86);transition:opacity .22s,transform .36s var(--spring)}
+/* Заставка: чашка, кадри вершків на canvas, вишня і її тінь окремими шарами; після удару вишні — кадри бризок на другому canvas. */
+.loader{position:relative;isolation:isolate;width:156px;height:156px;margin:0 auto 4px;opacity:0;transform:scale(.86);transition:opacity .22s,transform .36s var(--spring)}
 .loader.ready{opacity:1;transform:none}
 .loader .cupi,.loader .cg{position:absolute;inset:0}
 .loader .cupi{background:url(sprites/cup.webp) center/100% 100% no-repeat}
 .loader .cg{transform-origin:50% 52%}
 .loader canvas,.loader .dsh,.loader .drp{position:absolute;display:block}
-.loader canvas{left:25%;top:21%;width:50%;height:40%}
+.loader .pp{left:25%;top:21%;width:50%;height:40%}
+.loader .sp{left:25%;top:4%;width:50%;height:57%;visibility:hidden}
+.loader.hit .pp{visibility:hidden}
+.loader.hit .sp{visibility:visible}
 .loader .dsh,.loader .drp{left:38%;top:5%;width:24%;height:25%;opacity:0;background:center/100% 100% no-repeat}
 .loader .dsh{background-image:url(sprites/drop-shadow.webp)}
 .loader .drp{background-image:url(sprites/drop.webp);transform-origin:47% 91%}
-.loader.drop .drp{animation:cherry-drop var(--drop) linear forwards}
-.loader.drop .dsh{animation:cherry-shade var(--drop) ease-in-out forwards}
-.loader.drop .cg{animation:cream-hit var(--drop) ease-in-out forwards}
-.loader.done .drp,.loader.done .dsh{opacity:1}
-/* Вишня падає з-під шапки, сплющується, двічі підскакує й завмирає; вершки під нею пружинять. */
-@keyframes cherry-drop{0%{opacity:1;transform:translateY(-340%) scale(.92,1.1);animation-timing-function:cubic-bezier(.4,0,.95,.6)}36%{transform:translateY(0) scale(.92,1.1);animation-timing-function:cubic-bezier(.25,.6,.4,1)}42%{transform:translateY(4%) scale(1.22,.78);animation-timing-function:cubic-bezier(.2,.6,.35,1)}58%{transform:translateY(-36%) scale(.95,1.07);animation-timing-function:cubic-bezier(.55,0,.85,.45)}71%{transform:translateY(2%) scale(1.1,.9);animation-timing-function:cubic-bezier(.2,.6,.35,1)}82%{transform:translateY(-9%) scale(.985,1.02);animation-timing-function:cubic-bezier(.55,0,.85,.45)}91%{transform:translateY(0) scale(1.03,.97);animation-timing-function:ease-in-out}100%{opacity:1;transform:none}}
-@keyframes cherry-shade{0%{opacity:0;transform:scale(.5)}36%,42%{opacity:1;transform:none}58%{opacity:.55;transform:scale(.85)}71%,100%{opacity:1;transform:none}}
-@keyframes cream-hit{0%,37%{transform:none}46%{transform:scale(1.035,.95)}58%{transform:scale(.99,1.02)}71%{transform:scale(1.012,.988)}84%,100%{transform:none}}
+.loader.drop .drp{animation:cherry-fall var(--fall) cubic-bezier(.45,0,.9,.55) forwards}
+.loader.drop .dsh{animation:cherry-shade var(--fall) ease-in forwards}
+.loader.done:not(.hit) .drp,.loader.done:not(.hit) .dsh{opacity:1}
+.loader.hit .drp,.loader.hit .dsh{animation:none;opacity:0}
+.loader.hit .cg{animation:cream-hit var(--hit) ease-out}
+/* У темній темі чашка стоїть у теплому світлі, а не на чорному, і трохи приглушена. */
+[data-theme=dark] .loader::before{content:"";position:absolute;z-index:-1;left:-55%;right:-55%;top:-30%;bottom:-35%;background:radial-gradient(closest-side,rgba(255,176,105,.17),rgba(255,176,105,.07) 55%,rgba(255,176,105,0))}
+[data-theme=dark] .loader .cupi,[data-theme=dark] .loader .cg{filter:brightness(.86) saturate(.92)}
+/* Вишня падає з-під шапки; у вершки вона входить уже кадрами splash.webp, а вершки під нею пружинять. */
+@keyframes cherry-fall{0%{opacity:1;transform:translateY(-340%) scale(.94,1.08)}100%{opacity:1;transform:none}}
+@keyframes cherry-shade{0%{opacity:0;transform:scale(.5)}100%{opacity:1;transform:none}}
+@keyframes cream-hit{0%{transform:none}22%{transform:scale(1.02,.972)}50%{transform:scale(.996,1.008)}75%{transform:scale(1.003,.998)}100%{transform:none}}
 
 /* ---------- Повідомлення знизу ---------- */
 .overlay{position:fixed;inset:0;background:rgba(25,12,5,.5);display:flex;align-items:flex-end;z-index:30;opacity:0;pointer-events:none;transition:opacity .25s}
@@ -271,7 +278,7 @@ button.kv:active:not(:disabled){transform:none;opacity:.6}
 .story.paused .sbars i.cur b{animation-play-state:paused}
 @keyframes fill-bar{to{transform:scaleX(1)}}
 .story-top{display:flex;align-items:center;justify-content:space-between;height:44px;margin-top:4px}
-.story-top img{height:30px;width:auto}
+.story-top img{height:27px;width:auto}
 .bubbles .fl{position:absolute;animation:float var(--t) ease-in-out infinite alternate;pointer-events:none}
 .bubbles .fl i{display:block}
 @keyframes float{from{transform:translate(0,0)}to{transform:translate(var(--x),-80px)}}
@@ -294,7 +301,7 @@ button.kv:active:not(:disabled){transform:none;opacity:.6}
 <body>
 <header class="top" id="top">
   <div class="row1">
-    <img class="logo" id="logo" src="sprites/logo.webp" width="131" height="36" alt="Vershky">
+    <img class="logo" id="logo" src="sprites/logo.webp" width="131" height="32" alt="Vershky">
     <button class="icon-btn hidden" id="gear" aria-label="Налаштування"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
   </div>
   <div class="drips" id="drips" aria-hidden="true"></div>
@@ -302,7 +309,7 @@ button.kv:active:not(:disabled){transform:none;opacity:.6}
 <div class="app">
   <main class="main">
     <div class="state" id="state">
-      <div class="loader" id="loader" aria-hidden="true"><i class="cupi"></i><div class="cg"><canvas width="192" height="154"></canvas><i class="dsh"></i><i class="drp"></i></div></div>
+      <div class="loader" id="loader" aria-hidden="true"><i class="cupi"></i><div class="cg"><canvas class="pp" width="192" height="154"></canvas><canvas class="sp" width="192" height="219"></canvas><i class="dsh"></i><i class="drp"></i></div></div>
       <p class="muted">Збиваємо вершки…</p>
     </div>
 
@@ -384,7 +391,7 @@ button.kv:active:not(:disabled){transform:none;opacity:.6}
   <section id="story" class="story hidden" aria-label="Ваш рік у Вершках">
     <div class="band">
       <div class="sbars" id="sBars"></div>
-      <div class="story-top"><img src="sprites/logo.webp" width="109" height="30" alt="Vershky"><button class="icon-btn" id="storyX" aria-label="Закрити"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+      <div class="story-top"><img src="sprites/logo.webp" width="111" height="27" alt="Vershky"><button class="icon-btn" id="storyX" aria-label="Закрити"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
       <div class="drips" id="storyDrips" aria-hidden="true"></div>
     </div>
     <div class="bubbles" id="bubbles" aria-hidden="true"></div>
@@ -722,7 +729,7 @@ async function storyImage(){
  // Шапка: колір рівної грані + край з краплями (одна картинка на всю ширину, 480 px → 1080).
  const cream=css('--cream')||'#fff1d5',k=W/480,top=250;x.fillStyle=cream;x.fillRect(0,0,W,top);
  if(band)x.drawImage(band,0,top-21*k,W,band.height/band.width*W);
- if(logo)x.drawImage(logo,72,64,logo.width/logo.height*104,104);
+ if(logo)x.drawImage(logo,72,70,logo.width/logo.height*92,92);
  if(HERO.naturalWidth)x.drawImage(HERO,W-300,0,282,282);
  const font='ui-rounded,"SF Pro Rounded","Segoe UI",Roboto,sans-serif';
  x.fillStyle='#3a2214';x.globalAlpha=.7;x.font=`700 40px ${font}`;x.fillText(WRAP_TITLE,84,214);x.globalAlpha=1;
@@ -819,23 +826,30 @@ function applyStats(){
 }
 async function reload(){await fetchStats();applyStats();if(!$('tab-set').classList.contains('hidden'))return;refresh()}
 
-// ---------- Заставка: у чашку видавлюють вершки, потім зверху падає вишня ----------
+// ---------- Заставка: у чашку видавлюють вершки, потім зверху падає вишня і розбризкує їх ----------
 // Програється рівно один раз, навіть якщо статистика прийшла раніше; якщо пізніше — чашка чекає з вишнею.
 // SPEED прискорює всю заставку однаково (1 — початкова швидкість).
 const SPEED=1.4,T=ms=>Math.round(ms/SPEED);
 const PIPE={n:60,cols:10,w:192,h:154,ms:T(1700)};
+// Кадри удару: вишня заглиблюється, вершки здіймаються коронкою й розлітаються бризками (останній кадр — спокій).
+const SPLASH={n:30,cols:10,w:192,h:219,ms:T(900)};
+/** Малює кадр f (дробовий) зі спрайтового аркуша на canvas; сусідні кадри плавно змішуються, тож рух рівний на будь-якій частоті екрана. */
+function sheetPlayer(cv,S){
+ const cx=cv.getContext('2d'),at=i=>[(i%S.cols)*S.w,Math.floor(i/S.cols)*S.h];
+ return (im,f)=>{
+  const a=Math.min(Math.floor(f),S.n-1),b=Math.min(a+1,S.n-1),k=f-a,[ax,ay]=at(a),[bx,by]=at(b);
+  cx.globalCompositeOperation='copy';cx.globalAlpha=1-k;cx.drawImage(im,ax,ay,S.w,S.h,0,0,S.w,S.h);
+  if(k>.001){cx.globalCompositeOperation='lighter';cx.globalAlpha=k;cx.drawImage(im,bx,by,S.w,S.h,0,0,S.w,S.h)}};
+}
 function playLoader(){
- const box=$('loader');box.style.setProperty('--drop',T(1000)+'ms');
+ const box=$('loader');box.style.setProperty('--fall',T(360)+'ms');box.style.setProperty('--hit',T(640)+'ms');
  return new Promise(done=>{
-  let over=false;
-  const finish=()=>{if(over)return;over=true;box.classList.remove('drop');box.classList.add('done');done()};
-  const cv=box.querySelector('canvas'),cx=cv.getContext('2d');
-  const at=i=>[(i%PIPE.cols)*PIPE.w,Math.floor(i/PIPE.cols)*PIPE.h];
-  // Сусідні кадри плавно змішуються, тож рух рівний на будь-якій частоті екрана.
-  const draw=(im,f)=>{
-   const a=Math.min(Math.floor(f),PIPE.n-1),b=Math.min(a+1,PIPE.n-1),k=f-a,[ax,ay]=at(a),[bx,by]=at(b);
-   cx.globalCompositeOperation='copy';cx.globalAlpha=1-k;cx.drawImage(im,ax,ay,PIPE.w,PIPE.h,0,0,PIPE.w,PIPE.h);
-   if(k>.001){cx.globalCompositeOperation='lighter';cx.globalAlpha=k;cx.drawImage(im,bx,by,PIPE.w,PIPE.h,0,0,PIPE.w,PIPE.h)}};
+  let over=false,sp=null;
+  const draw=sheetPlayer(box.querySelector('.pp'),PIPE),drawSp=sheetPlayer(box.querySelector('.sp'),SPLASH);
+  // У спокої — останній кадр удару; якщо кадри удару не завантажилися, вишня просто лежить на вершках.
+  const finish=()=>{if(over)return;over=true;box.classList.remove('drop');if(sp){drawSp(sp,SPLASH.n-1);box.classList.add('hit')}box.classList.add('done');done()};
+  // Кадри удару потрібні лише наприкінці, тож заставку через них не затримуємо.
+  picture('sprites/splash.webp').then(im=>{sp=im},()=>{});
   const pics=Promise.all(['sprites/cup.webp','sprites/pipe.webp','sprites/drop.webp','sprites/drop-shadow.webp'].map(picture)).then(a=>a[1]);
   Promise.race([pics,wait(2500).then(()=>null)]).then(im=>{
    // Картинки не встигли завантажитися — не тримаємо статистику заради заставки.
@@ -843,11 +857,18 @@ function playLoader(){
    box.classList.add('ready');
    if(RM){draw(im,PIPE.n-1);return finish()}
    // Якщо сторінка у фоні і кадри не йдуть, однаково показуємо статистику.
-   setTimeout(()=>{draw(im,PIPE.n-1);finish()},PIPE.ms+T(3400));
+   setTimeout(()=>{draw(im,PIPE.n-1);finish()},PIPE.ms+T(3600));
+   const hit=()=>{
+    if(over)return;
+    if(!sp)return setTimeout(finish,T(220));
+    drawSp(sp,0);box.classList.add('hit');let t1=0;
+    const run=now=>{if(over)return;t1=t1||now;const p=Math.min(1,(now-t1)/SPLASH.ms);drawSp(sp,p*(SPLASH.n-1));
+     if(p<1)return requestAnimationFrame(run);setTimeout(finish,T(180))};
+    requestAnimationFrame(run)};
    let t0=0;
    const step=now=>{t0=t0||now;const p=Math.min(1,(now-t0)/PIPE.ms);draw(im,p*(PIPE.n-1));
     if(p<1)return requestAnimationFrame(step);
-    setTimeout(()=>{box.classList.add('drop');box.querySelector('.drp').addEventListener('animationend',()=>setTimeout(finish,T(220)),{once:true})},T(120))};
+    setTimeout(()=>{box.classList.add('drop');box.querySelector('.drp').addEventListener('animationend',hit,{once:true})},T(120))};
    // Спершу з'являється порожня чашка.
    setTimeout(()=>requestAnimationFrame(step),T(320));
   },finish);

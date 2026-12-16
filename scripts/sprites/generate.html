@@ -30,16 +30,18 @@ const L1 = norm3(-0.55, 0.8, 0.62);
 const L2 = norm3(0.85, 0.15, 0.5);
 
 // Матеріали: колір (лінійний), сила й різкість відблиску, «обгортання» світла, підповерхневий відтінок у тінях.
+// Необов'язкові: amb і fill — сила розсіяного й заповнювального світла (типово 0,42 і 0,28), aoMin і shFloor —
+// найтемніші западини й тіні (інакше беруться зі сцени), box — відбиток м'якого прямокутного світла зліва (глянець).
 const MATS = {
   1: { alb: [1.0, 0.87, 0.68], spec: 0.42, gloss: 40, wrap: 0.45, sss: [0.85, 0.36, 0.08] }, // вершки
   2: { alb: [0.72, 0.004, 0.028], spec: 1.7, gloss: 100, wrap: 0.1, sss: [0.4, 0.0, 0.01] }, // вишня
   3: { alb: [0.14, 0.36, 0.03], spec: 0.35, gloss: 26, wrap: 0.2, sss: [0.05, 0.14, 0.0] }, // хвостик
-  4: { alb: [0.74, 0.21, 0.03], spec: 1.1, gloss: 80, wrap: 0.15, sss: [0.36, 0.07, 0.0] }, // карамельна глазур
-  5: { alb: [0.26, 0.105, 0.035], spec: 1.0, gloss: 140, wrap: 0.1, sss: [0.08, 0.03, 0.0] }, // кава з пінкою
-  6: { alb: [0.96, 0.89, 0.77], spec: 0.65, gloss: 64, wrap: 0.25, sss: [0.3, 0.13, 0.04] }, // порцеляна
+  4: { alb: [0.74, 0.21, 0.03], spec: 1.2, gloss: 90, wrap: 0, sss: [0.3, 0.05, 0.0], amb: 0.2, fill: 0.16, aoMin: 0.08, shFloor: 0.22, box: 0.5 }, // карамельна глазур
+  5: { alb: [0.17, 0.068, 0.024], spec: 1.0, gloss: 140, wrap: 0.1, sss: [0.08, 0.03, 0.0], amb: 0.3, aoMin: 0.12, shFloor: 0.3 }, // кава з пінкою
+  6: { alb: [0.96, 0.89, 0.77], spec: 0.65, gloss: 64, wrap: 0.15, sss: [0.3, 0.13, 0.04], amb: 0.3, fill: 0.2, aoMin: 0.15, shFloor: 0.3, box: 0.25 }, // порцеляна
   8: { alb: [0.845, 0.712, 0.589], spec: 0.55, gloss: 50, wrap: 0.45, sss: [0.8, 0.36, 0.1] }, // вершки шапки (рівна грань — колір шапки)
   9: { alb: [0.8, 0.8, 0.8], spec: 0, gloss: 1, wrap: 0, sss: [0, 0, 0] }, // фон, на який падає тінь (сам не малюється)
-  10: { alb: [0.2, 0.058, 0.017], spec: 1.35, gloss: 90, wrap: 0.12, sss: [0.16, 0.03, 0.0] }, // шоколад логотипа
+  10: { alb: [0.33, 0.105, 0.03], spec: 1.35, gloss: 90, wrap: 0.12, sss: [0.16, 0.03, 0.0] }, // молочний шоколад логотипа
 };
 /** Насиченість кольору поверх освітлення: 1 — як є. */
 const SAT = 1.14;
@@ -159,12 +161,25 @@ function dollopScene(t, withCherry) {
 
 /** Позиція вишні на готових вершках у чашці (центр і радіус) — і для шару вишні, і для сторінки. */
 const WHIP_CHERRY = { x: -0.02, y: 0.76, z: 0.05, r: 0.165 };
+/** На скільки вишня зрештою заглиблюється у вершки після удару. */
+const CHERRY_SINK = 0.16;
+/**
+ * Бризки вершків після удару вишні: [кут навколо вишні (0 — праворуч, π/2 — до глядача), коли відриваються від коронки,
+ * швидкість убік, швидкість угору, радіус]. Падають за дугою на нижчі яруси й лишаються там розплесканими.
+ */
+const SPLASH_DROPS = [
+  [0.25, 0.09, 0.4, 0.95, 0.04], [0.95, 0.1, 0.34, 1.05, 0.046], [1.6, 0.08, 0.38, 0.9, 0.042], [2.25, 0.11, 0.36, 1.0, 0.046],
+  [2.95, 0.09, 0.4, 0.95, 0.04], [-1.0, 0.1, 0.38, 1.0, 0.04], [-2.3, 0.09, 0.38, 1.0, 0.04],
+];
+const SPLASH_G = 6;
 
 /**
  * Чашка з карамельною глазур'ю. p — хід видавлювання від 0 до 1: насадка веде вершки спіраллю
  * знизу вгору, наприкінці піднімається й витягує кінчик. p < 0 — порожня чашка, cherry — вишня зверху.
+ * hit — час після удару вишні від 0 (щойно торкнулася) до 1 (спокій): вишня трохи сплющується й заглиблюється,
+ * вершки навколо здіймаються коронкою, з неї вилітають бризки, а лишається валик вершків довкола вишні.
  */
-function whipScene(p, cherryOn = false) {
+function whipScene(p, cherryOn = false, hit = null) {
   const u = clamp(p / 0.86, 0, 1);
   // Насадка рушає плавно, далі йде рівно й плавно зупиняється.
   const g = p < 0 ? 0 : mix(u, 0.5 - 0.5 * cos(PI * u), 0.55);
@@ -176,6 +191,49 @@ function whipScene(p, cherryOn = false) {
   // Чашка: дно y=-0.78, вінця y=-0.02, радіуси знизу 0.45 і зверху 0.66.
   const yb = -0.78, yt = -0.02, Rb = 0.45, Rt = 0.66, hc = yt - yb, wall = 0.05, rr = 0.035;
   const cosA = hc / hypot(hc, Rt - Rb);
+  /** Самі вершки (спіраль, серцевина, кінчик), без слідів удару. */
+  const creamAt = (x, y, z) => {
+    const cyy = y - yt + 0.09;
+    let c = swirl(x, cyy, z, S);
+    if (coreK > 0.001) {
+      const r1 = 0.26 * coreK, r2 = 0.05 * coreK;
+      c = smin(c, roundCone(x, cyy - 0.26, z, r1, r2, max(r1 - r2 + 0.02, S.turns * S.h * 0.95 - 0.26)), 0.05);
+    }
+    if (tipK > 0.01) {
+      const ty = cyy - (top - 0.08);
+      const tx = x - 0.14 * clamp(ty / 0.22, 0, 1) ** 2;
+      c = smin(c, roundCone(tx, ty, z, 0.11 * tipK, 0.02 * tipK, 0.22 * tipK + 0.001), 0.04);
+    }
+    return c;
+  };
+  // Удар вишні: де вона зараз, як сплющена, висота коронки й де бризки.
+  const C = WHIP_CHERRY;
+  let H = null;
+  if (cherryOn && hit > 0) {
+    const s = hit;
+    const cyAt = (t) => C.y - CHERRY_SINK * (1 - exp(-7 * t) * cos(9 * t));
+    const cy = cyAt(s);
+    const sq = 1 - 0.1 * sin(PI * clamp(s / 0.22, 0, 1));
+    const Rc = 0.13;
+    const base = (t) => cyAt(t) - 0.55 * C.r;
+    const drops = [];
+    for (const [a, s0, vh, vy, r] of SPLASH_DROPS) {
+      const tau = s - s0;
+      if (tau <= 0) continue;
+      const ca = cos(a), sa = sin(a), rho0 = Rc + 0.04, y0 = base(s0) + 0.07;
+      const at = (t) => { const rho = rho0 + vh * t; return [C.x + rho * ca, y0 + vy * t - 0.5 * SPLASH_G * t * t, C.z + rho * sa]; };
+      // Де бризка впаде на вершки (або зникне, якщо пролетить повз).
+      let land = 9, lp = null;
+      for (let t = 0.02; t < 1.2; t += 0.004) {
+        const [qx, qy, qz] = at(t);
+        if (hypot(qx, qz) > 0.62 || qy < -0.1) { land = t; lp = null; break; }
+        if (creamAt(qx, qy, qz) < r * 0.45) { land = t; lp = [qx, qy - r * 0.25, qz]; break; }
+      }
+      if (tau >= land) { if (lp) drops.push({ landed: true, p: lp, r, k: smoothstep(0, 0.08, tau - land) }); continue; }
+      drops.push({ landed: false, p: at(tau), q: at(max(0, tau - 0.015)), r });
+    }
+    H = { cy, sq, Rc, yb: cy - 0.55 * C.r, grow: smoothstep(0, 0.16, s), crown: smoothstep(0, 0.1, s) * (1 - smoothstep(0.14, 0.5, s)), drops };
+  }
   return {
     bound: [0, -0.05, 0, 1.55],
     ground: -0.9,
@@ -202,25 +260,47 @@ function whipScene(p, cherryOn = false) {
       if (sd < d) { d = sd; M = 6; }
       const coffee = max((r - (R - wall) + 0.004) * cosA, max(y + 0.1, yb + 0.07 - y));
       if (coffee < d) { d = coffee; M = 5; }
+      // Вишня (після удару — трохи сплющена від низу) і куля без хвостика, якою вона розсуває вершки.
+      let dc = 1e9, sph = 1e9, mc = 2;
+      if (cherryOn) {
+        const m0 = M;
+        if (H) {
+          const k = H.sq, by = H.cy - C.r, sk = sqrt(k);
+          const qx = C.x + (x - C.x) * sk, qy = by + (y - by) / k, qz = C.z + (z - C.z) * sk;
+          dc = cherry(qx, qy, qz, C.x, H.cy, C.z, C.r, 1) * k;
+          sph = (hypot(qx - C.x, (qy - H.cy) * 1.06, qz - C.z) - C.r) * k;
+        } else dc = cherry(x, y, z, C.x, C.y, C.z, C.r, 1);
+        mc = M; M = m0; // cherry() ставить матеріал вишні чи хвостика; його беремо, лише якщо вишня ближча
+      }
       // Вершки.
       if (S.turns > 0) {
-        const cyy = y - yt + 0.09;
-        let c = swirl(x, cyy, z, S);
-        if (coreK > 0.001) {
-          const r1 = 0.26 * coreK, r2 = 0.05 * coreK;
-          c = smin(c, roundCone(x, cyy - 0.26, z, r1, r2, max(r1 - r2 + 0.02, S.turns * S.h * 0.95 - 0.26)), 0.05);
-        }
-        if (tipK > 0.01) {
-          const ty = cyy - (top - 0.08);
-          const tx = x - 0.14 * clamp(ty / 0.22, 0, 1) ** 2;
-          c = smin(c, roundCone(tx, ty, z, 0.11 * tipK, 0.02 * tipK, 0.22 * tipK + 0.001), 0.04);
+        let c = creamAt(x, y, z);
+        if (H) {
+          // Вишня розсуває вершки; витіснене стає валиком довкола неї, на мить — коронкою з зубцями.
+          c = smax(c, -(sph - 0.004), 0.02);
+          const px = x - C.x, pz = z - C.z, rho = hypot(px, pz), th = atan2(pz, px);
+          const collar = hypot(rho - H.Rc, y - H.yb) - 0.042 * H.grow * (1 + 0.12 * cos(6 * th + 1.3));
+          c = smin(c, collar, 0.035);
+          if (H.crown > 0.01) {
+            const k = H.crown, ax = H.Rc, ay = H.yb;
+            const bx = ax + 0.05 * k, byy = ay + 0.12 * k * (1 + 0.4 * cos(8 * th + 0.6));
+            const vx = bx - ax, vy = byy - ay, wx = rho - ax, wy = y - ay;
+            const tt = clamp((wx * vx + wy * vy) / max(vx * vx + vy * vy, 1e-9), 0, 1);
+            c = smin(c, hypot(wx - vx * tt, wy - vy * tt) - (0.008 + 0.022 * (1 - 0.3 * k)), 0.02);
+          }
+          for (const D of H.drops) {
+            let e;
+            if (D.landed) {
+              const f = mix(1, 1.35, D.k), rr2 = D.r * mix(1, 1.1, D.k);
+              e = (hypot(x - D.p[0], (y - D.p[1]) * f, z - D.p[2]) - rr2) / f;
+            } else e = segment(x, y, z, D.q[0], D.q[1], D.q[2], D.p[0], D.p[1], D.p[2], D.r);
+            c = smin(c, e, 0.02);
+          }
         }
         if (c < d) { d = smin(d, c, 0.02); M = 1; }
       }
       if (cherryOn) {
-        const m = M;
-        const dc = cherry(x, y, z, WHIP_CHERRY.x, WHIP_CHERRY.y, WHIP_CHERRY.z, WHIP_CHERRY.r, 1);
-        if (dc < d) d = dc; else M = m;
+        if (dc < d) { d = dc; M = mc; }
       }
       return d * 0.85;
     },
@@ -375,7 +455,7 @@ let LOGO = null;
 const logoField = () => LOGO || (LOGO = textField('Vershky', '"Segoe UI Black","Arial Rounded MT Bold","SF Pro Rounded",system-ui,sans-serif', 240, 9, 10));
 /** Опуклі глянцеві шоколадні літери: напис, витиснутий у глибину із заокругленим профілем. */
 function logoScene(letters = true) {
-  const F = logoField(), h = 0.21, R = 0.17;
+  const F = logoField(), h = 0.21, R = 0.08;
   return {
     bound: null, key: norm3(-0.32, 0.5, 0.85), eps: 0.00004, aoScale: 0.45, nEps: 0.007,
     map(x, y, z) {
@@ -431,9 +511,9 @@ function shade(sc, mat, x, y, z, dx, dy, dz) {
   const m = MATS[mat], K = sc.key || L1;
   const px = x + nx * 0.003, py = y + ny * 0.003, pz = z + nz * 0.003;
   const sh = softShadow(sc, px, py, pz, K[0], K[1], K[2]);
-  const ao = mix(sc.aoMin || 0, 1, occlusion(sc, x, y, z, nx, ny, nz));
+  const ao = mix(m.aoMin ?? sc.aoMin ?? 0, 1, occlusion(sc, x, y, z, nx, ny, nz));
   const n1 = nx * K[0] + ny * K[1] + nz * K[2];
-  const d1 = max(0, (n1 + m.wrap) / (1 + m.wrap)) * mix(sc.shFloor || 0.35, 1, sh);
+  const d1 = max(0, (n1 + m.wrap) / (1 + m.wrap)) * mix(m.shFloor ?? sc.shFloor ?? 0.35, 1, sh);
   const d2 = max(0, nx * L2[0] + ny * L2[1] + nz * L2[2]);
   const sky = (0.55 + 0.45 * ny) * ao;
   const [hx, hy, hz] = norm3(K[0] - dx, K[1] - dy, K[2] - dz);
@@ -447,10 +527,18 @@ function shade(sc, mat, x, y, z, dx, dy, dz) {
     sp += pow(max(0, nx * kx + ny * ky + nz * kz), m.gloss * 1.8 + 30) * (0.6 + m.spec) * sc.glint.k * ao;
   }
   const fr = pow(1 - max(0, -(nx * dx + ny * dy + nz * dz)), 4) * ao;
+  // Відбиток високого м'якого світла зліва (від підлоги до стелі): вертикальна смуга глянцю на лівому боці чашки.
+  let box = 0;
+  if (m.box) {
+    const rd = nx * dx + ny * dy + nz * dz, Rx = dx - 2 * rd * nx, Ry = dy - 2 * rd * ny, Rz = dz - 2 * rd * nz;
+    const az = atan2(Rx, Rz), el = Math.asin(clamp(Ry, -1, 1));
+    box = m.box * smoothstep(-2.5, -2.3, az) * smoothstep(-1.8, -2.0, az) * smoothstep(-1.3, -1.0, el) * smoothstep(0.8, 0.5, el) * ao;
+  }
+  const amb = m.amb ?? 0.42, fl = m.fill ?? 0.28;
   const out = [0, 0, 0];
   for (let i = 0; i < 3; i++) {
     const key = [1.0, 0.96, 0.9][i], fill = [1.0, 0.82, 0.62][i], skyc = (sc.skyc || [0.86, 0.9, 1.0])[i];
-    out[i] = m.alb[i] * (1.2 * d1 * key + 0.28 * d2 * fill + 0.42 * sky * skyc) + m.sss[i] * (1 - d1) * ao * 0.45 + sp + fr * 0.1 * (i === 2 ? 0.9 : 1);
+    out[i] = m.alb[i] * (1.2 * d1 * key + fl * d2 * fill + amb * sky * skyc) + m.sss[i] * (1 - d1) * ao * 0.45 + sp + box + fr * 0.1 * (i === 2 ? 0.9 : 1);
   }
   return out;
 }
@@ -586,14 +674,17 @@ const SPRITES = {
   pipe: { size: 384, frames: 60, cols: 10, crop: [0.25, 0.21, 0.75, 0.61], cam: CUP_CAM, make: (t) => whipScene(t), layer: { mats: [1], base: whipScene(-1), shadow: 0.6, tint: [92, 42, 12] } },
   drop: { size: 384, crop: [0.38, 0.05, 0.62, 0.3], cam: CUP_CAM, make: () => whipScene(1, true), layer: { mats: [2, 3], base: whipScene(1), mode: 'color' } },
   'drop-shadow': { size: 384, crop: [0.38, 0.05, 0.62, 0.3], cam: CUP_CAM, make: () => whipScene(1, true), layer: { mats: [2, 3], base: whipScene(1), mode: 'shadow', shadow: 0.55, tint: [150, 70, 22] } },
+  // Удар вишні: кадри вершків разом із вишнею й бризками (з тінню на каву й чашку) — заміняють останній кадр pipe.
+  splash: { size: 384, frames: 30, cols: 10, crop: [0.25, 0.04, 0.75, 0.61], cam: CUP_CAM, make: (t) => whipScene(1, true, t), layer: { mats: [1, 2, 3], base: whipScene(-1), shadow: 0.6, tint: [92, 42, 12] } },
   // Частинки для сторіс.
   berry: { size: 160, cam: { eye: [0, 0.25, 2.4], target: [0, 0.12, 0], fov: 30 }, make: () => berryScene(0.06) },
   sprinkles: { size: 96, frames: 5, cam: { eye: [0, 0, 2.2], target: [0, 0, 0], fov: 30 }, make: (t, f) => sprinkleScene((0.55 - f * 0.7) / PI, f) },
   sparkle: { size: 128, flat: (ctx, w) => sparkleFrame(ctx, w, 0.5) },
   // Шапка: один період візерунка 480 CSS px у потрійній щільності; згори плавно зникає в колір шапки.
+  // Лише самі вершки, без тіні на сторінці під ними (площина позаду лишається тільки для освітлення).
   header: {
     w: 1440, h: 276, cam: HEADER_CAM, fadeTop: 30,
-    make: () => headerScene(true, true), layer: { mats: [8], base: headerScene(false, true), shadow: 0.55 },
+    make: () => headerScene(true, true), layer: { mats: [8], base: headerScene(false, true), mode: 'color' },
     note: (img) => {
       const W = img.width, px = W / 480, row = 26, k = (row * W + 2) * 4, D = img.data;
       return { color: '#' + [D[k], D[k + 1], D[k + 2]].map((v) => v.toString(16).padStart(2, '0')).join(''), lip: +(projectRow(HEADER_CAM, 0, 0, 1440, 276) / px).toFixed(1),
@@ -601,7 +692,8 @@ const SPRITES = {
     },
   },
   droplet: { size: 96, cam: { eye: [0, 0.3, 2.6], target: [0, 0.31, 0], fov: 30 }, make: () => dropletScene() },
-  logo: { w: 1200, h: 330, ss: 2, cam: LOGO_CAM, autocrop: 6, make: () => logoScene(true), layer: { mats: [10], base: logoScene(false), shadow: 0.5 } },
+  // Логотип без тіні під літерами: так напис чіткіший на маленькому розмірі.
+  logo: { w: 1200, h: 330, ss: 2, cam: LOGO_CAM, autocrop: 6, make: () => logoScene(true), layer: { mats: [10], base: logoScene(false), mode: 'color' } },
 };
 
 /** Зменшує кадр рівно в ss разів середнім по квадратах ss×ss (з урахуванням прозорості); не змішує протилежні краї. */
