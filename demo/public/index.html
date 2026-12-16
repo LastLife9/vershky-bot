@@ -99,7 +99,7 @@ button:disabled{cursor:default}
 /* ---------- Блоки ---------- */
 .card,.kpi,.board,.list{background:var(--card);border:.5px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow)}
 .card{padding:var(--p)}
-#tab-me,#tab-ch,#tab-set{padding-top:var(--page)}
+#tab-me,#tab-ch,#tab-aw,#tab-set{padding-top:var(--page)}
 .wrap-entry:not(.hidden)+.me,.wrap-entry:not(.hidden)+.kpis,.me+.kpis{margin-top:var(--gap)}
 .sec{display:flex;align-items:center;justify-content:space-between;gap:var(--gap);min-height:30px;margin:var(--sec) 0 10px;font-size:17px;font-weight:800}
 .sec>span{min-width:0}
@@ -156,6 +156,19 @@ button:disabled{cursor:default}
 .empty{font-size:15px;color:var(--muted);padding:10px 0}
 .ti{width:26px;height:26px}
 .ti.gen{display:inline-flex;align-items:center;justify-content:center;border-radius:8px;background:var(--soft);color:var(--muted);font-weight:800;font-size:15px}
+
+/* ---------- Нагороди: медаль, назва, скільки людей її має, і хто саме (від першого) ---------- */
+.award+.award{margin-top:var(--gap)}
+.aw-head{display:flex;align-items:center;gap:12px}
+.badge{width:52px;height:52px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:26px;line-height:1;background:radial-gradient(circle at 35% 28%,var(--b0),var(--b1) 68%,var(--b2));box-shadow:inset 0 -3px 0 rgba(60,30,10,.16),inset 0 2px 1px rgba(255,255,255,.55),0 3px 10px rgba(100,55,20,.14)}
+.badge.off{filter:grayscale(1);opacity:.45}
+.aw-head p{flex:1;min-width:0;font-size:17px;font-weight:800}
+.aw-n{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
+.aw-list{margin-top:8px;padding-top:2px;border-top:.5px solid var(--border)}
+.award .empty{padding:10px 0 0}
+.ava.sm{width:30px;height:30px;font-size:13px;box-shadow:inset 0 -2px 0 rgba(150,70,10,.18)}
+.row.mine{background:var(--accent-soft);border-radius:var(--r-ctl);margin:0 -6px;padding:6px}
+.row .dt{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;flex:none}
 
 /* ---------- Рейтинг: кремовий шар «вершків» зверху ---------- */
 .board{overflow:hidden;padding-bottom:6px}
@@ -294,7 +307,7 @@ button.kv:active:not(:disabled){transform:none;opacity:.6}
     </div>
 
     <div id="nav" class="hidden">
-      <div class="seg" id="tabs" role="tablist"><i class="thumb"></i><button data-v="me" class="on">Моя</button><button data-v="ch">Група</button></div>
+      <div class="seg" id="tabs" role="tablist"><i class="thumb"></i><button data-v="me" class="on">Моя</button><button data-v="ch">Група</button><button data-v="aw">Нагороди</button></div>
       <div class="seg sm" id="periods"><i class="thumb"></i><button data-v="week">Тиждень</button><button data-v="month" class="on">Місяць</button><button data-v="all">Весь час</button></div>
     </div>
 
@@ -335,6 +348,8 @@ button.kv:active:not(:disabled){transform:none;opacity:.6}
       <p class="sec">Активні дні</p>
       <div class="card chart small"><div class="bc" id="c3" role="img" aria-label="Кількість повідомлень за днями тижня"></div></div>
     </section>
+
+    <section id="tab-aw" class="hidden"></section>
 
     <section id="tab-set" class="hidden">
       <div class="title-row"><button class="icon-btn" id="back" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><p class="display">Налаштування</p></div>
@@ -449,7 +464,7 @@ if(tg){tg.ready();tg.expand()}
 function api(path,opts={}){
  if(DEMO)return path==='/api/stats'?fetch('demo.json'):Promise.reject(new Error('demo'));
  return fetch(path,{...opts,headers:{...(opts.headers||{}),Authorization:'tma '+tg.initData}})}
-function showState(html){['nav','tab-me','tab-ch','tab-set'].forEach(id=>$(id).classList.add('hidden'));$('state').innerHTML=html;$('state').classList.remove('hidden')}
+function showState(html){['nav','tab-me','tab-ch','tab-aw','tab-set'].forEach(id=>$(id).classList.add('hidden'));$('state').innerHTML=html;$('state').classList.remove('hidden')}
 
 // ---------- Шапка: край вершків і крапельки ----------
 /** Довгі краплі на header.webp (період 480 px): [x, низ від верху картинки, радіус кінчика, період, затримка]. Числа друкує npm run sprites. */
@@ -488,7 +503,7 @@ function count(el,from,delay){
  if(RM||from===to){el.textContent=f(to);return}
  el.textContent=f(from);
  el.$tm=setTimeout(()=>{const t0=performance.now(),dur=700;
-  const step=t=>{const p=Math.min(1,(t-t0)/dur),e=1-Math.pow(1-p,3);el.textContent=f(p<1?from+(to-from)*e:to);if(p<1)el.$raf=requestAnimationFrame(step)};
+  const step=t=>{const p=Math.max(0,Math.min(1,(t-t0)/dur)),e=1-Math.pow(1-p,3);el.textContent=f(p<1?from+(to-from)*e:to);if(p<1)el.$raf=requestAnimationFrame(step)};
   el.$raf=requestAnimationFrame(step)},delay)}
 /**
  * Програє блок: числа, смужки й графіки в ньому. fromZero — поява (усе з нуля, із затримкою блоку);
@@ -605,17 +620,38 @@ function renderBoard(g){
  const list=g.rating.map(row);
  $('board').innerHTML=`<div class="board"><div class="layer">${list.slice(0,k).join('')}</div><div class="edge"><svg viewBox="0 0 400 18" preserveAspectRatio="none" aria-hidden="true"><path d="M0,0H400V6C370,17 340,4 300,10S230,17 190,9 120,2 85,10 30,16 0,8Z"/></svg><span class="tag"><i class="pt sparkle ui" style="width:12px;height:12px;--dur:2.6s;--dl:-.8s"></i>вершки</span></div><div class="rest">${list.slice(k).join('')}</div></div>`;
 }
+// ---------- Нагороди ----------
+/** Порядок і вигляд нагород; хто їх має, вирішує сервер (src/stats.ts, currentAwards). */
+const AWARDS=[
+ {id:'left',name:'Лівнути з бесіди',emo:'🚪',c:['#f3efff','#b9adff','#8b79f4']},
+ {id:'fire',name:'Вогники від усіх',emo:'🔥',c:['#fff4e0','#ffb466','#ee7a2b']},
+ {id:'silent',name:'Не писати тиждень',emo:'🤐',c:['#f2fbff','#bfe1f3','#86bcdc']}];
+const MAX_HOLDERS=30;
+const awDate=t=>{const d=new Date(t*1000),y=d.getFullYear();return `${d.getDate()} ${MONTHS[d.getMonth()]}${y!==new Date().getFullYear()?' '+y:''}`};
+function renderAwards(){
+ const A=DATA.awards||{},me=DATA.user.id;
+ const row=([id,name,t])=>{const mine=id===me;
+  return `<div class="row${mine?' mine':''}"><span class="lead"><span class="ava sm display">${esc((String(name).trim()[0]||'?').toUpperCase())}</span></span><div class="body"><div class="nm"><span style="${mine?'font-weight:700':''}">${esc(name)}${mine?' · ви':''}</span><span class="dt">${awDate(t)}</span></div></div></div>`};
+ $('tab-aw').innerHTML=AWARDS.map(a=>{const list=A[a.id]||[],n=list.length;
+  const more=n>MAX_HOLDERS?`<p class="empty">і ще ${fmt(n-MAX_HOLDERS)}</p>`:'';
+  return `<div class="card award"><div class="aw-head"><span class="badge${n?'':' off'}" style="--b0:${a.c[0]};--b1:${a.c[1]};--b2:${a.c[2]}" aria-hidden="true">${a.emo}</span><p class="display">${esc(a.name)}</p>${n?`<span class="aw-n display" data-n="${n}" data-num>0</span>`:''}</div>${n?`<div class="aw-list">${list.slice(0,MAX_HOLDERS).map(row).join('')}${more}</div>`:'<p class="empty">Поки ніхто</p>'}</div>`}).join('');
+ $('tab-aw').querySelectorAll('.aw-n').forEach(el=>setNum(el,Number(el.dataset.n)));
+}
+
+/** Вкладки й їхні розділи. На «Нагородах» періодів немає — нагороди за весь час. */
+const SEC={me:'tab-me',ch:'tab-ch',aw:'tab-aw'};
 /** Після зміни періоду чи показника: видима вкладка плавно переходить до нових значень (без повторної появи). */
-function refresh(){render();const sec=$(cur==='me'?'tab-me':'tab-ch');play(sec,0,false)}
+function refresh(){render();play($(SEC[cur]),0,false)}
 
 // ---------- Навігація ----------
 function tab(t){cur=t;$('tabs').$set(t);
- const sec=$(t==='me'?'tab-me':'tab-ch');$('tab-me').classList.toggle('hidden',t!=='me');$('tab-ch').classList.toggle('hidden',t!=='ch');
- placeAll();enter(sec)}
+ for(const [k,id] of Object.entries(SEC))$(id).classList.toggle('hidden',k!==t);
+ $('periods').classList.toggle('hidden',t==='aw');
+ placeAll();enter($(SEC[t]))}
 function view(v){const set=v==='set';if(tg){set?tg.BackButton.show():tg.BackButton.hide()}
  $('nav').classList.toggle('hidden',set);$('gear').classList.toggle('hidden',set||!DATA.user.admin||DEMO);$('tab-set').classList.toggle('hidden',!set);
  drips($('drips'),true);
- if(set){$('tab-me').classList.add('hidden');$('tab-ch').classList.add('hidden');enter($('tab-set'))}else{if($('nav').dataset.shown!=='1'){$('nav').dataset.shown='1';enterNav()}tab(cur)}}
+ if(set){Object.values(SEC).forEach(id=>$(id).classList.add('hidden'));enter($('tab-set'))}else{if($('nav').dataset.shown!=='1'){$('nav').dataset.shown='1';enterNav()}tab(cur)}}
 /** Перемикачі з'являються тим самим рухом, що й блоки, на крок раніше за вміст. */
 function enterNav(){const n=$('nav');[...n.children].forEach((c,i)=>c.style.setProperty('--d',0));if(!RM){n.classList.remove('enter');void n.offsetWidth;n.classList.add('enter')}}
 function sheet(title,html,btn){$('sTitle').textContent=title;$('sBody').innerHTML=html;$('sClose').textContent=btn||'Зрозуміло';$('overlay').classList.add('open')}
@@ -779,7 +815,7 @@ function applyStats(){
  if(gw){$('wrapLabelG').textContent=`${gw.year} у Вершках`;if(!$('wrapIconG').firstChild)$('wrapIconG').innerHTML=dollop(1,40,false)}
  $('wrapBtn').classList.toggle('hidden',!kind);$('wrapBtnG').classList.toggle('hidden',!gw);
  $('shareBtn').classList.toggle('hidden',DEMO||!(tg&&tg.shareToStory&&tg.isVersionAtLeast&&tg.isVersionAtLeast('7.8')));
- render();
+ render();renderAwards();
 }
 async function reload(){await fetchStats();applyStats();if(!$('tab-set').classList.contains('hidden'))return;refresh()}
 
@@ -836,9 +872,10 @@ async function start(){
   return showState('<p>Не вдалося завантажити статистику.</p><p class="muted">Перевірте інтернет і відкрийте застосунок знову.</p>');
  }
  $('state').classList.add('hidden');$('nav').classList.remove('hidden');
- // Посилання t.me/vershkybot?startapp=group відкриває вкладку групи, ?startapp=wrap — підсумок року.
+ // Посилання t.me/vershkybot?startapp=group відкриває вкладку групи, ?startapp=awards — нагороди, ?startapp=wrap — підсумок року.
  const sp=tg?tg.initDataUnsafe&&tg.initDataUnsafe.start_param:qs.get('startapp');
  if(sp==='group')cur='ch';
+ if(sp==='awards')cur='aw';
  view('main');
  if(sp==='wrap'&&wrapKind())openStory(wrapKind());
 }

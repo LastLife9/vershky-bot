@@ -97,6 +97,8 @@ export interface Model {
   periods: Record<PeriodName, { labels: string[]; group: GroupPeriod; authors: Record<string, MePeriod> }>;
   wraps: Record<string, Wrap>;
   groupWrap?: GroupWrap | null;
+  /** Нагороди: хто їх має — [id, ім'я, unix-дата отримання], від найпершого. */
+  awards?: Record<AwardId, AwardHolder[]>;
   /** У групі є теми форуму (бот бачив хоч одну). */
   forum: boolean;
 }
@@ -337,6 +339,100 @@ export function buildModel(
   return { today, since, names, periods, wraps, groupWrap, forum: topicRows.length > 0 || topicInfo.length > 0 };
 }
 
+// ---------- Нагороди ----------
+
+export const AWARDS = ["left", "fire", "silent"] as const;
+export type AwardId = (typeof AWARDS)[number];
+export type AwardHolder = [number, string, number];
+/** Нагорода, яку хтось має: [id учасника, нагорода, unix-дата отримання]. */
+export type Earned = [number, AwardId, number];
+
+/** «Живий активний» учасник: писав за останні стільки днів і після того не виходив з групи. */
+const ACTIVE_DAYS = 30;
+/** «Не писати тиждень»: стільки повних днів поспіль без жодного повідомлення. */
+const SILENT_DAYS = 7;
+/** «Вогники від усіх» дається, лише коли, крім самого учасника, живих активних хоча б стільки. */
+const MIN_FIRE_FROM = 2;
+
+export interface LeaveRow {
+  user_id: number;
+  /** Перший і останній вихід (unix-час). */
+  first: number;
+  last: number;
+  name?: string | null;
+}
+
+export interface FireRow {
+  author_id: number;
+  reactor_id: number;
+  first_date: number;
+}
+
+/** Початок дня за київським часом без літнього переходу (як dayOf). */
+const dayStart = (day: number) => day * 86400 - 7200;
+
+/**
+ * Хто зараз відповідає умовам нагород; кожен — з датою, коли вперше їх виконав.
+ * Канали й анонімні адміни (id < 0) нагород не отримують і в «активних» не рахуються.
+ */
+export function currentAwards(msgs: DayMessageRow[], leaves: LeaveRow[], fires: FireRow[], today: number): Earned[] {
+  const out: Earned[] = [];
+  const lastLeave = new Map(leaves.map((l) => [l.user_id, l.last]));
+
+  // «Лівнути з бесіди»: хоч раз сам вийшов з групи.
+  for (const l of leaves) if (l.user_id > 0) out.push([l.user_id, "left", l.first]);
+
+  const days = new Map<number, number[]>();
+  for (const r of msgs) {
+    if (r.cnt <= 0 || r.author_id <= 0) continue;
+    let d = days.get(r.author_id);
+    if (!d) days.set(r.author_id, (d = []));
+    d.push(r.day);
+  }
+
+  // «Не писати тиждень»: 7 днів тиші між двома днями з повідомленнями
+  // або від останнього повідомлення до сьогодні (якщо після нього не виходив з групи).
+  const alive = new Set<number>();
+  for (const [id, d] of days) {
+    d.sort((a, b) => a - b);
+    const last = d[d.length - 1];
+    const left = lastLeave.get(id);
+    const stayed = left === undefined || dayOf(left) < last;
+    if (stayed && last > today - ACTIVE_DAYS) alive.add(id);
+    let earned: number | null = null;
+    for (let i = 1; i < d.length && earned === null; i++) {
+      if (d[i] - d[i - 1] - 1 >= SILENT_DAYS) earned = d[i - 1] + SILENT_DAYS + 1;
+    }
+    if (earned === null && stayed && today - last - 1 >= SILENT_DAYS) earned = last + SILENT_DAYS + 1;
+    if (earned !== null) out.push([id, "silent", dayStart(earned)]);
+  }
+
+  // «Вогники від усіх»: 🔥 хоч раз від кожного іншого живого активного учасника.
+  const got = new Map<number, Map<number, number>>();
+  for (const f of fires) {
+    let m = got.get(f.author_id);
+    if (!m) got.set(f.author_id, (m = new Map()));
+    m.set(f.reactor_id, f.first_date);
+  }
+  for (const [id, from] of got) {
+    if (id <= 0) continue;
+    const need = [...alive].filter((x) => x !== id);
+    if (need.length < MIN_FIRE_FROM || !need.every((x) => from.has(x))) continue;
+    out.push([id, "fire", Math.max(...need.map((x) => from.get(x)!))]);
+  }
+  return out;
+}
+
+/** Власники кожної нагороди з іменами: від того, хто отримав першим. */
+export function awardHolders(earned: Earned[], names: Record<string, string>): Record<AwardId, AwardHolder[]> {
+  const out = Object.fromEntries(AWARDS.map((a) => [a, [] as AwardHolder[]])) as Record<AwardId, AwardHolder[]>;
+  for (const [id, award, date] of earned) {
+    if (out[award]) out[award].push([id, names[id] ?? "Учасник", date]);
+  }
+  for (const list of Object.values(out)) list.sort((a, b) => a[2] - b[2] || a[1].localeCompare(b[1]));
+  return out;
+}
+
 /** Частина статистики для одного глядача. */
 export function viewFor(model: Model, userId: number) {
   const id = String(userId);
@@ -344,5 +440,13 @@ export function viewFor(model: Model, userId: number) {
   for (const [name, p] of Object.entries(model.periods)) {
     periods[name] = { labels: p.labels, group: p.group, me: p.authors[id] ?? null };
   }
-  return { today: model.today, since: model.since, forum: model.forum ?? false, periods, wrap: model.wraps[id] ?? null, groupWrap: model.groupWrap ?? null };
+  return {
+    today: model.today,
+    since: model.since,
+    forum: model.forum ?? false,
+    periods,
+    wrap: model.wraps[id] ?? null,
+    groupWrap: model.groupWrap ?? null,
+    awards: model.awards ?? null,
+  };
 }

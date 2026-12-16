@@ -1,6 +1,7 @@
 import {
   loadChatStats,
   migrateChat,
+  recordLeave,
   recordMessage,
   recordReaction,
   recordReactionCount,
@@ -17,7 +18,7 @@ import {
   signatureAuthorId,
   userName,
 } from "./format";
-import type { Message, Update, WebhookReply } from "./telegram";
+import type { Message, Update, User, WebhookReply } from "./telegram";
 
 export interface Env {
   DB: D1Database;
@@ -131,6 +132,15 @@ async function handleMessage(msg: Message, env: Env): Promise<WebhookReply | nul
     if (topicId !== null && info) {
       const color = msg.forum_topic_created?.icon_color;
       await recordTopic(env.DB, msg.chat.id, { id: topicId, name: info.name, iconColor: color }, msg.date);
+    }
+    return null;
+  }
+
+  // Хтось вийшов з групи. Рахуємо лише тих, хто вийшов сам: коли учасника видаляє адмін, from — це адмін.
+  const left = msg.left_chat_member as User | undefined;
+  if (left) {
+    if (!left.is_bot && msg.from?.id === left.id) {
+      await recordLeave(env.DB, msg.chat, { id: left.id, name: userName(left), username: left.username }, msg.date);
     }
     return null;
   }

@@ -314,6 +314,70 @@ check("не JPEG — 400", r.status === 400, r.text);
 r = await call("/api/story", GUEST, { method: "POST", body: jpeg, type: "image/jpeg" });
 check("не учасник не може зберегти картинку — 403", r.status === 403, r.status);
 
+// ---------- Нагороди ----------
+console.log("Нагороди");
+s = await stats(ALICE);
+const holders = (award) => (s?.awards?.[award] ?? []).map((h) => h[0]).sort((x, y) => x - y);
+check(
+  "«Не писати тиждень»: Олена, Андрій, Марія, Новенька (7+ днів тиші), канал — ні",
+  JSON.stringify(holders("silent")) === "[1,2,3,4]",
+  JSON.stringify(s?.awards),
+);
+check("«Вогники від усіх» і «Лівнути з бесіди»: поки ніхто", holders("fire").length === 0 && holders("left").length === 0, JSON.stringify(s?.awards));
+const weekMsgs = s?.periods?.week?.group?.msgs;
+await react(GROUP, BOB, 100, ["👍"], ["👍", "🔥"]);
+s = await stats(ALICE);
+check("🔥 лише від Андрія — ще не від усіх живих активних (Марія теж)", holders("fire").length === 0, JSON.stringify(s?.awards?.fire));
+await react(GROUP, CAROL, 100, ["❤"], ["❤", "🔥"]);
+s = await stats(ALICE);
+check(
+  "🔥 від Андрія і Марії — Олена отримала «Вогники від усіх»",
+  JSON.stringify(holders("fire")) === "[1]" && s.awards.fire[0][1] === "Олена" && s.awards.fire[0][2] > 0,
+  JSON.stringify(s?.awards?.fire),
+);
+// Олена видалила Андрія з групи — це не «лівнув»; Марія вийшла сама.
+await send({ message: { message_id: 960, date: now - 60, chat: GROUP, from: ALICE, left_chat_member: BOB } });
+await send({ message: { message_id: 961, date: now - 30, chat: GROUP, from: CAROL, left_chat_member: CAROL } });
+s = await stats(BOB);
+check("Марія вийшла сама — «Лівнути з бесіди»; видаленого адміном Андрія не рахуємо", JSON.stringify(holders("left")) === "[3]" && s.awards.left[0][2] === now - 30, JSON.stringify(s?.awards?.left));
+check("отримана нагорода лишається: Олена досі з вогниками, хоч Марія вже вийшла", JSON.stringify(holders("fire")) === "[1]", JSON.stringify(s?.awards?.fire));
+check("вихід з групи не рахується як повідомлення", s?.periods?.week?.group?.msgs === weekMsgs, JSON.stringify(s?.periods?.week?.group));
+
+const LEAVE_EXPORT = {
+  name: "Тестова група",
+  type: "private_supergroup",
+  id: 1000000001,
+  messages: [
+    { id: 600, type: "service", date_unixtime: String(now - 65 * DAY), actor: "Новенька", actor_id: "user4", action: "remove_members", members: ["Новенька"] },
+    { id: 601, type: "service", date_unixtime: String(now - 64 * DAY), actor: "Олена", actor_id: "user1", action: "remove_members", members: ["Андрій"] },
+    { id: 603, type: "service", date_unixtime: String(now - 64 * DAY), actor: "Тихий", actor_id: "user5", action: "remove_members", members: ["Тихий"] },
+    msg(602, 64, "user4", "Новенька", {
+      reactions: [{ type: "emoji", count: 2, emoji: "🔥", recent: [{ from: "Андрій", from_id: "user2" }, { from: "Новенька", from_id: "user4" }] }],
+    }),
+  ],
+};
+const lp = parseExport(LEAVE_EXPORT, GROUP.id);
+check(
+  "експорт: самі вийшли Новенька і Тихий; видалення адміном — ні",
+  JSON.stringify(lp.leaves) === JSON.stringify([[4, now - 65 * DAY], [5, now - 64 * DAY]]),
+  JSON.stringify(lp.leaves),
+);
+check("експорт: 🔥 від Андрія Новенькій, власний — ні", JSON.stringify(lp.fires) === JSON.stringify([[4, 2, now - 64 * DAY]]), JSON.stringify(lp.fires));
+const leaveChunk = [...chunks(lp)][0];
+check("ім'я Тихого (нічого не писав) іде разом з виходом", leaveChunk.senders.some(([id, n]) => id === 5 && n === "Тихий"), JSON.stringify(leaveChunk.senders));
+r = await call("/api/import", ALICE, { method: "POST", body: { messages: [], reactions: [], senders: [], leaves: [["x", 1]] } });
+check("неправильний вихід — 400", r.status === 400, r.text);
+r = await call("/api/import", ALICE, { method: "POST", body: leaveChunk });
+check("імпорт з виходами і вогниками: 200, додано 1 повідомлення", r.status === 200 && r.json?.added === 1, r.text);
+r = await call("/api/import", ALICE, { method: "POST", body: leaveChunk });
+check("повторний імпорт виходів нічого не пише", r.json?.added === 0 && r.json.written === 0, r.text);
+s = await stats(ALICE);
+check(
+  "виходи з історії — «Лівнути з бесіди»: Новенька і Тихий першими, потім Марія",
+  JSON.stringify((s?.awards?.left ?? []).map((h) => h[1])) === JSON.stringify(["Новенька", "Тихий", "Марія"]),
+  JSON.stringify(s?.awards?.left),
+);
+
 // ---------- Перехід у супергрупу ----------
 console.log("Перехід звичайної групи в супергрупу");
 await message(OLD_GROUP, CAROL, 900, now - 3600);

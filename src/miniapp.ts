@@ -3,12 +3,18 @@
 import type { Env } from "./bot";
 import { userName } from "./format";
 import {
+  awardHolders,
   buildModel,
+  currentAwards,
   dayOf,
   viewFor,
+  type AwardId,
   type DayMessageRow,
   type DayReactionRow,
   type DayTopicRow,
+  type Earned,
+  type FireRow,
+  type LeaveRow,
   type Model,
   type TopicRow,
 } from "./stats";
@@ -182,7 +188,7 @@ async function loadModel(env: Env, chatId: number): Promise<Model> {
     }
   }
 
-  const [msgs, reacts, senders, topicDays, topics] = await env.DB.batch([
+  const [msgs, reacts, senders, topicDays, topics, leaves, fires, earned] = await env.DB.batch([
     env.DB.prepare(`SELECT day, author_id, cnt FROM day_messages WHERE chat_id = ?1 AND cnt > 0`).bind(chatId),
     env.DB.prepare(`SELECT day, author_id, reaction, cnt FROM day_reactions WHERE chat_id = ?1 AND cnt > 0`).bind(chatId),
     env.DB.prepare(
@@ -190,9 +196,18 @@ async function loadModel(env: Env, chatId: number): Promise<Model> {
     ).bind(chatId),
     env.DB.prepare(`SELECT day, topic_id, author_id, cnt FROM day_topics WHERE chat_id = ?1 AND cnt > 0`).bind(chatId),
     env.DB.prepare(`SELECT topic_id, name, icon_color FROM topics WHERE chat_id = ?1`).bind(chatId),
+    env.DB.prepare(
+      `SELECT l.user_id, MIN(l.date) AS first, MAX(l.date) AS last, s.name
+       FROM leaves l LEFT JOIN senders s ON s.id = l.user_id WHERE l.chat_id = ?1 GROUP BY l.user_id`,
+    ).bind(chatId),
+    env.DB.prepare(`SELECT author_id, reactor_id, first_date FROM fire_pairs WHERE chat_id = ?1`).bind(chatId),
+    env.DB.prepare(`SELECT user_id, award, date FROM awards WHERE chat_id = ?1`).bind(chatId),
   ]);
   const names: Record<string, string> = {};
   for (const s of senders.results as Array<{ id: number; name: string }>) names[s.id] = s.name;
+  const leaveRows = leaves.results as LeaveRow[];
+  // Хто вийшов, міг нічого не написати: ім'я беремо з таблиці senders.
+  for (const l of leaveRows) if (l.name && !names[l.user_id]) names[l.user_id] = l.name;
 
   const model = buildModel(
     msgs.results as DayMessageRow[],
@@ -202,6 +217,24 @@ async function loadModel(env: Env, chatId: number): Promise<Model> {
     topicDays.results as DayTopicRow[],
     topics.results as TopicRow[],
   );
+
+  // Нагороди: хто щойно виконав умову — записуємо; отримані раніше лишаються назавжди.
+  const have = (earned.results as Array<{ user_id: number; award: AwardId; date: number }>).map(
+    (e): Earned => [e.user_id, e.award, e.date],
+  );
+  const owned = new Set(have.map(([id, award]) => `${award}:${id}`));
+  const newAwards = currentAwards(msgs.results as DayMessageRow[], leaveRows, fires.results as FireRow[], today).filter(
+    ([id, award]) => !owned.has(`${award}:${id}`),
+  );
+  if (newAwards.length > 0) {
+    await env.DB.prepare(
+      `INSERT OR IGNORE INTO awards (chat_id, user_id, award, date)
+       SELECT ?1, json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]') FROM json_each(?2)`,
+    )
+      .bind(chatId, JSON.stringify(newAwards))
+      .run();
+  }
+  model.awards = awardHolders([...have, ...newAwards], names);
   const builtAt = Date.now();
   await env.DB.prepare(
     `INSERT INTO stats_cache (chat_id, built_at, json) VALUES (?1, ?2, ?3)
@@ -257,9 +290,15 @@ interface ImportBody {
   senders: Array<[number, string]>;
   /** [id теми, назва, колір або null]; може бракувати */
   topics?: Array<[number, string, number | null]>;
+  /** [id учасника, unix-дата] — хто сам вийшов з групи; може бракувати */
+  leaves?: Array<[number, number]>;
+  /** [id автора, id того, хто поставив 🔥, unix-дата] — з «останніх реакцій» в експорті; може бракувати */
+  fires?: Array<[number, number, number]>;
 }
 
 const MAX_IMPORT_TOPICS = 500;
+const MAX_IMPORT_LEAVES = 5000;
+const MAX_IMPORT_FIRES = 20000;
 const isOptInt = (v: unknown) => v === undefined || v === null || isInt(v);
 
 function validImport(b: unknown): b is ImportBody {
@@ -268,6 +307,8 @@ function validImport(b: unknown): b is ImportBody {
     return false;
   }
   if (body.topics !== undefined && (!Array.isArray(body.topics) || body.topics.length > MAX_IMPORT_TOPICS)) return false;
+  if (body.leaves !== undefined && (!Array.isArray(body.leaves) || body.leaves.length > MAX_IMPORT_LEAVES)) return false;
+  if (body.fires !== undefined && (!Array.isArray(body.fires) || body.fires.length > MAX_IMPORT_FIRES)) return false;
   if (body.messages.length > MAX_IMPORT_MESSAGES || body.reactions.length > MAX_IMPORT_MESSAGES * 20) return false;
   if (body.senders.length > MAX_IMPORT_MESSAGES) return false;
   return (
@@ -277,7 +318,9 @@ function validImport(b: unknown): b is ImportBody {
     ) &&
     body.reactions.every((r) => Array.isArray(r) && isInt(r[0]) && isText(r[1], 80) && isInt(r[2]) && r[2] > 0) &&
     body.senders.every((s) => Array.isArray(s) && isInt(s[0]) && isText(s[1], 200)) &&
-    (body.topics ?? []).every((t) => Array.isArray(t) && isInt(t[0]) && isText(t[1], 128) && isOptInt(t[2]))
+    (body.topics ?? []).every((t) => Array.isArray(t) && isInt(t[0]) && isText(t[1], 128) && isOptInt(t[2])) &&
+    (body.leaves ?? []).every((l) => Array.isArray(l) && isInt(l[0]) && isInt(l[1])) &&
+    (body.fires ?? []).every((f) => Array.isArray(f) && isInt(f[0]) && isInt(f[1]) && isInt(f[2]))
   );
 }
 
@@ -337,6 +380,21 @@ async function importChunk(request: Request, env: Env, chatId: number): Promise<
          )`,
       )
       .bind(JSON.stringify(body.reactions), chatId, batch),
+    db
+      .prepare(
+        `INSERT OR IGNORE INTO leaves (chat_id, user_id, date)
+         SELECT ?2, json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?1)`,
+      )
+      .bind(JSON.stringify(body.leaves ?? []), chatId),
+    db
+      .prepare(
+        `INSERT INTO fire_pairs (chat_id, author_id, reactor_id, first_date)
+         SELECT ?2, json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]')
+         FROM json_each(?1) WHERE json_extract(value, '$[0]') <> json_extract(value, '$[1]')
+         ON CONFLICT (chat_id, author_id, reactor_id) DO UPDATE SET first_date = excluded.first_date
+         WHERE excluded.first_date < fire_pairs.first_date`,
+      )
+      .bind(JSON.stringify(body.fires ?? []), chatId),
     db.prepare(`DELETE FROM stats_cache WHERE chat_id = ?1`).bind(chatId),
     // meta.changes враховує й рядки, записані тригерами, тож нові повідомлення рахуємо окремо.
     db

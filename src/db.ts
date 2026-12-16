@@ -169,6 +169,15 @@ export async function recordReaction(db: D1Database, update: MessageReactionUpda
   await db.batch([upsertSender(db, reactor, update.date), deleteRemoved, ...insertCurrent]);
 }
 
+/** Учасник сам вийшов з групи — для нагороди «Лівнути з бесіди». */
+export async function recordLeave(db: D1Database, chat: Chat, user: Sender, date: number): Promise<void> {
+  await db.batch([
+    upsertChat(db, chat, date),
+    upsertSender(db, user, date),
+    db.prepare(`INSERT OR IGNORE INTO leaves (chat_id, user_id, date) VALUES (?1, ?2, ?3)`).bind(chat.id, user.id, date),
+  ]);
+}
+
 /**
  * Звичайна група стала супергрупою й отримала новий id.
  * Переносимо статистику на новий id, складаючи лічильники, якщо там уже щось є.
@@ -224,6 +233,18 @@ export async function migrateChat(db: D1Database, oldChatId: number, newChatId: 
     db.prepare(`DELETE FROM day_topics WHERE chat_id = ?1`).bind(oldChatId),
     db.prepare(`UPDATE OR IGNORE topics SET chat_id = ?2 WHERE chat_id = ?1`).bind(oldChatId, newChatId),
     db.prepare(`DELETE FROM topics WHERE chat_id = ?1`).bind(oldChatId),
+    db.prepare(`UPDATE OR IGNORE leaves SET chat_id = ?2 WHERE chat_id = ?1`).bind(oldChatId, newChatId),
+    db.prepare(`DELETE FROM leaves WHERE chat_id = ?1`).bind(oldChatId),
+    db
+      .prepare(
+        `INSERT INTO fire_pairs (chat_id, author_id, reactor_id, first_date)
+         SELECT ?2, author_id, reactor_id, first_date FROM fire_pairs WHERE chat_id = ?1
+         ON CONFLICT (chat_id, author_id, reactor_id) DO UPDATE SET first_date = MIN(fire_pairs.first_date, excluded.first_date)`,
+      )
+      .bind(oldChatId, newChatId),
+    db.prepare(`DELETE FROM fire_pairs WHERE chat_id = ?1`).bind(oldChatId),
+    db.prepare(`UPDATE OR IGNORE awards SET chat_id = ?2 WHERE chat_id = ?1`).bind(oldChatId, newChatId),
+    db.prepare(`DELETE FROM awards WHERE chat_id = ?1`).bind(oldChatId),
     db.prepare(`DELETE FROM stats_cache WHERE chat_id IN (?1, ?2)`).bind(oldChatId, newChatId),
     db
       .prepare(

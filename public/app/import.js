@@ -89,7 +89,8 @@ function forumTopics(messages) {
 /**
  * Повертає { error } або підсумок експорту:
  * { title, from, to, minId, maxId, messages: [[id, дата, автор, альбом, тема]], reactions: [[id, реакція, кількість]],
- *   senders: Map(id → ім'я), authors: [[ім'я, повідомлень]], topics: [[тема, назва, колір або null]], posts, reactionsTotal }
+ *   senders: Map(id → ім'я), authors: [[ім'я, повідомлень]], topics: [[тема, назва, колір або null]], posts, reactionsTotal,
+ *   leaves: [[хто сам вийшов, дата]], fires: [[автор, хто поставив 🔥, дата]] }
  */
 export function parseExport(data, groupId) {
   const { chat, title } = findChat(data, groupId);
@@ -100,10 +101,25 @@ export function parseExport(data, groupId) {
   const senders = new Map();
   const posts = new Map();
   const forum = forumTopics(chat.messages);
+  const leaves = [];
+  const leavers = new Map();
+  const fires = new Map();
   let prev = null;
   let reactionsTotal = 0;
 
   for (const m of chat.messages) {
+    // Хтось сам вийшов з групи: в експорті це remove_members, де виключений — сам автор дії
+    // (коли видаляє адмін, автор дії — адмін). Для нагороди «Лівнути з бесіди».
+    if (m?.type === "service" && m.action === "remove_members" && Array.isArray(m.members) &&
+        m.members.length === 1 && typeof m.actor === "string" && m.members[0] === m.actor) {
+      const user = authorId(m.actor_id);
+      const date = Number(m.date_unixtime) || Math.floor(Date.parse(m.date) / 1000);
+      if (user !== null && user > 0 && Number.isSafeInteger(date)) {
+        leaves.push([user, date]);
+        leavers.set(user, m.actor.trim() || "Видалений акаунт");
+      }
+      continue;
+    }
     if (m?.type !== "message" || !Number.isSafeInteger(m.id)) continue;
     const author = authorId(m.from_id);
     const date = Number(m.date_unixtime) || Math.floor(Date.parse(m.date) / 1000);
@@ -129,6 +145,17 @@ export function parseExport(data, groupId) {
       // Реакції на власні повідомлення не рахуються (видно лише серед останніх, хто реагував).
       if (Array.isArray(r.recent) && r.recent.some((x) => x?.from_id === m.from_id)) cnt -= 1;
       if (key && cnt > 0) byKey.set(key, (byKey.get(key) ?? 0) + cnt);
+      // Хто саме поставив 🔥, видно лише серед останніх: для нагороди «Вогники від усіх».
+      if (key === "🔥" && author > 0 && Array.isArray(r.recent)) {
+        for (const x of r.recent) {
+          const reactor = authorId(x?.from_id);
+          if (reactor === null || reactor <= 0 || reactor === author) continue;
+          const when = Number(x.date_unixtime) || Math.floor(Date.parse(x.date) / 1000) || date;
+          const pair = `${author}:${reactor}`;
+          const old = fires.get(pair);
+          if (!old || when < old[2]) fires.set(pair, [author, reactor, when]);
+        }
+      }
     }
     for (const [key, cnt] of byKey) {
       reactions.push([m.id, key, cnt]);
@@ -151,10 +178,13 @@ export function parseExport(data, groupId) {
     topics: [...forum.names.entries()].map(([id, name]) => [id, name, forum.colors.get(id) ?? null]),
     posts: [...posts.values()].reduce((a, b) => a + b, 0),
     reactionsTotal,
+    leaves,
+    leavers,
+    fires: [...fires.values()],
   };
 }
 
-/** Ділить підсумок на запити до /api/import. Альбом не розривається між частинами; назви тем ідуть у кожній частині. */
+/** Ділить підсумок на запити до /api/import. Альбом не розривається між частинами; теми, виходи й вогники — у першій частині. */
 export function* chunks(parsed, size = 400) {
   const reactionsById = new Map();
   for (const r of parsed.reactions) {
@@ -168,12 +198,17 @@ export function* chunks(parsed, size = 400) {
       parsed.messages[end][3] === parsed.messages[end - 1][3]) end--;
     const messages = parsed.messages.slice(i, end);
     const authors = new Set(messages.map((m) => m[2]));
+    const first = i === 0;
+    const senders = [...authors].map((id) => [id, parsed.senders.get(id).slice(0, 200)]);
+    if (first) for (const [id, name] of parsed.leavers ?? []) if (!authors.has(id)) senders.push([id, name.slice(0, 200)]);
     yield {
       messages,
       reactions: messages.flatMap((m) => reactionsById.get(m[0]) ?? []),
-      senders: [...authors].map((id) => [id, parsed.senders.get(id).slice(0, 200)]),
-      // Теми потрібні базі один раз: надсилаємо їх лише з першою частиною.
-      topics: i === 0 ? (parsed.topics ?? []).slice(0, 500) : [],
+      senders,
+      // Теми, виходи й вогники потрібні базі один раз: надсилаємо їх лише з першою частиною.
+      topics: first ? (parsed.topics ?? []).slice(0, 500) : [],
+      leaves: first ? (parsed.leaves ?? []).slice(0, 5000) : [],
+      fires: first ? (parsed.fires ?? []).slice(0, 20000) : [],
     };
     i = end;
   }
