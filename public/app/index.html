@@ -8,6 +8,7 @@
 <link rel="preload" as="image" href="sprites/logo.webp" type="image/webp">
 <link rel="preload" as="image" href="sprites/cup.webp" type="image/webp">
 <link rel="preload" as="image" href="sprites/pour.webp" type="image/webp">
+<link rel="preload" as="image" href="sprites/nozzle.webp" type="image/webp">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
 /*
@@ -15,12 +16,13 @@
   - кольори, відступи, радіуси й рух — лише через змінні нижче;
   - картки однакові: радіус --r, внутрішній відступ --p; між блоками --gap, між розділами --sec;
   - перемикачі — один компонент .seg; кнопки — .btn і .icon-btn; натискання скрізь однакове;
+  - усе, що розгортається (рядки рейтингу, теми, реакції, нагороди), — один компонент .exp;
   - поява — одна анімація rise з однаковим кроком; усе всередині блоку (числа, смужки, стовпчики) рушає разом із ним.
 */
 :root{
  --bg:#f7ebd9;--card:#fffaf2;--soft:#f4e3c9;--text:#2a170c;--muted:#8c6c55;--border:rgba(100,55,20,.10);
  --accent:#e0701f;--accent-ink:#c15a12;--on-accent:#fff;--accent-soft:rgba(224,112,31,.14);
- --msg:#ec7f2a;--msg1:#ffa552;--msg2:#e06a17;--rea:#6f5cf5;--rea1:#9d8dff;--rea2:#5d47ea;--other:#ecdcc4;--other1:#f2e4cf;--other2:#e2ceb1;
+ --msg:#ec7f2a;--msg1:#ffa552;--msg2:#e06a17;--rea:#6f5cf5;--rea1:#9d8dff;--rea2:#5d47ea;--giv:#17a589;--giv1:#3fd0b0;--giv2:#0f8f76;--other:#ecdcc4;--other1:#f2e4cf;--other2:#e2ceb1;
  --grid:rgba(100,55,20,.09);--thumb:#fffdf9;
  --cream:#fff1d5;--cream-ink:#3a2214;
  --layer:#ffe8c4;--layer-track:rgba(150,80,20,.12);--top-bar:#f2a35e;--top-bar-me:var(--accent);
@@ -34,7 +36,7 @@
 [data-theme=dark]{
  --bg:#140c07;--card:#21150d;--soft:#2e1f14;--text:#fbecd8;--muted:#b39880;--border:rgba(255,230,200,.08);
  --accent:#ff8a32;--accent-ink:#ffa25a;--on-accent:#1d1006;--accent-soft:rgba(255,138,50,.16);
- --msg:#ff8a32;--msg1:#ffab5e;--msg2:#f2731c;--rea:#9585ff;--rea1:#b2a6ff;--rea2:#7c69ff;--other:#4a3627;--other1:#56402f;--other2:#433022;
+ --msg:#ff8a32;--msg1:#ffab5e;--msg2:#f2731c;--rea:#9585ff;--rea1:#b2a6ff;--rea2:#7c69ff;--giv:#3fd0b0;--giv1:#6fe3c8;--giv2:#22b294;--other:#4a3627;--other1:#56402f;--other2:#433022;
  --grid:rgba(255,230,200,.08);--thumb:#45311f;
  --layer:#3b2818;--layer-track:rgba(255,230,200,.09);--top-bar:#c9773a;
  --ok:#4cd081;--bad:#ff6b5e;--shadow:none;
@@ -55,15 +57,23 @@ button:active:not(:disabled){transform:scale(.96);transition-duration:.08s}
 button:disabled{cursor:default}
 
 /* ---------- Шапка ---------- */
-/* Колір шапки дорівнює рівній грані на картинці header.webp (npm run sprites пише його в консоль). */
-.top{position:relative;z-index:3;background:var(--cream);color:var(--cream-ink);padding:12px var(--page) 10px}
+/* Колір шапки дорівнює рівній грані на картинці header.webp (npm run sprites пише його в консоль).
+   Суцільний фон закінчується трохи вище за нижній край: там уже непрозорий обідок картинки з краплями,
+   тож нижній край шапки — лише хвилястий обідок, без рівної смуги під ним. */
+.top,.band{background:linear-gradient(var(--cream),var(--cream)) 0 0/100% calc(100% - 8px) no-repeat}
+.top{position:relative;z-index:3;color:var(--cream-ink);padding:12px var(--page) 10px}
 .row1{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;height:44px;max-width:calc(480px - 2*var(--page));margin:0 auto}
 .logo{display:block;height:32px;width:auto;opacity:0}
 .top.in .logo{animation:logo-in .7s var(--spring) both}
 @keyframes logo-in{from{opacity:0;transform:translateY(-8px) scale(.92)}to{opacity:1;transform:none}}
+.hdr-r{display:flex;align-items:center;gap:8px}
 .icon-btn{width:36px;height:36px;border-radius:50%;border:none;background:var(--soft);color:var(--text);display:flex;align-items:center;justify-content:center;flex:none;padding:0}
 .top .icon-btn,.band .icon-btn{background:rgba(58,34,20,.08);color:var(--cream-ink)}
 .icon-btn svg{width:20px;height:20px}
+/* Своя кругла іконка: фото з Telegram або перша літера; відкриває особисту статистику. */
+.me-btn{position:relative;width:40px;height:40px;border-radius:50%;padding:0;border:2px solid #fffaf0;flex:none;overflow:hidden;background:radial-gradient(circle at 35% 28%,#fff6e4,#ffc98a 70%,#f5a85a);color:#7a3410;font:800 17px var(--display);box-shadow:0 2px 8px rgba(100,55,20,.28);opacity:0}
+.top.in .me-btn{animation:logo-in .7s var(--spring) .1s both}
+.me-btn img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 /* Край вершків з краплями — 3D-картинка, що повторюється кожні 480 px; згори вона плавно переходить у колір шапки.
    Під час появи краплі «стікають» униз. На кінчику довгої краплі час від часу набирається крапелька:
    набухає, витягується, відривається, падає на перемикач вкладок і розтікається по ньому. */
@@ -90,17 +100,19 @@ button:disabled{cursor:default}
 .seg button.on{color:var(--text)}
 .seg .thumb{position:absolute;z-index:0;top:3px;bottom:3px;left:0;width:0;border-radius:11px;background:var(--thumb);box-shadow:0 1px 2px rgba(60,30,10,.12),0 2px 8px rgba(60,30,10,.06);transition:transform .5s var(--spring),width .5s var(--spring)}
 .seg.sm{border-radius:12px}
-.seg.sm button{height:30px;font-size:13px;padding:0 10px;border-radius:9px}
+.seg.sm button{height:30px;font-size:13px;padding:0 8px;border-radius:9px}
 .seg.sm .thumb{border-radius:9px}
 .seg.fit button{flex:0 0 auto}
 .dot{width:8px;height:8px;border-radius:3px;background:var(--c);flex:none}
-#periods{margin-top:var(--gap)}
+#periods,#mePeriods{margin-top:var(--gap)}
+.seg+.board,.seg+.card{margin-top:var(--gap)}
 
 /* ---------- Блоки ---------- */
 .card,.kpi,.board,.list{background:var(--card);border:.5px solid var(--border);border-radius:var(--r);box-shadow:var(--shadow)}
 .card{padding:var(--p)}
 #tab-me,#tab-ch,#tab-aw,#tab-set{padding-top:var(--page)}
-.wrap-entry:not(.hidden)+.me,.wrap-entry:not(.hidden)+.kpis,.me+.kpis{margin-top:var(--gap)}
+#tab-me{padding-top:0}
+.wrap-entry:not(.hidden)+.kpis,.prof+.seg,.seg+.kpis{margin-top:var(--gap)}
 .sec{display:flex;align-items:center;justify-content:space-between;gap:var(--gap);min-height:30px;margin:var(--sec) 0 10px;font-size:17px;font-weight:800}
 .sec>span{min-width:0}
 .enter>*{animation:rise var(--t-in) var(--out) both;animation-delay:calc(var(--d,0)*var(--step))}
@@ -112,19 +124,29 @@ button:disabled{cursor:default}
 @keyframes shine{0%{transform:translateX(-130%)}28%,100%{transform:translateX(130%)}}
 .wrap-entry .wl{flex:1;min-width:0}
 .chev{font-size:22px;line-height:1;opacity:.85}
-.me{display:flex;align-items:center;gap:12px}
-.ava{width:48px;height:48px;border-radius:50%;background:radial-gradient(circle at 35% 28%,#fff6e4,#ffc98a 70%,#f5a85a);color:#7a3410;font-weight:800;font-size:20px;display:flex;align-items:center;justify-content:center;flex:none;box-shadow:inset 0 -3px 0 rgba(150,70,10,.18)}
-.me .who{flex:1;min-width:0}
-.me .nm{font-size:16px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.me .sub{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted);margin-top:2px}
+.ava{width:48px;height:48px;border-radius:50%;background:radial-gradient(circle at 35% 28%,#fff6e4,#ffc98a 70%,#f5a85a);color:#7a3410;font-weight:800;font-size:20px;display:flex;align-items:center;justify-content:center;flex:none;box-shadow:inset 0 -3px 0 rgba(150,70,10,.18);position:relative;overflow:hidden;font-family:var(--display)}
+.ava img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .chip{display:inline-flex;align-items:center;gap:4px;height:22px;font-size:12px;font-weight:800;padding:0 9px;border-radius:999px;background:var(--accent-soft);color:var(--accent-ink)}
-.medal{flex:none;display:flex}
 .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap)}
+.kpis.four{grid-template-columns:repeat(2,minmax(0,1fr))}
 .kpi{padding:10px var(--p)}
 .kpi .l{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .kpi .v{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2;white-space:nowrap;margin-top:2px}
 .kpi .d{font-size:12px;font-weight:700;min-height:17px}
 .up{color:var(--ok)}.down{color:var(--bad)}
+
+/* ---------- Профіль: своя статистика ---------- */
+.title-row{display:flex;align-items:center;gap:10px;min-height:36px}
+.title-row p{font-size:20px;font-weight:800}
+.prof{display:flex;align-items:center;gap:14px;margin-top:var(--gap)}
+.prof .ava{width:64px;height:64px;font-size:26px}
+.prof .who{flex:1;min-width:0}
+.prof .nm{font-size:20px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prof .sub{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:4px;font-size:13px;color:var(--muted)}
+.medal{flex:none;display:flex}
+.mybadges{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--gap)}
+.mybadges .mb{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 6px 10px;text-align:center;font-size:12px;font-weight:700;line-height:1.25}
+.mybadges .mb.off p{color:var(--muted);opacity:.7}
 
 /* ---------- Графік: однакові поля зліва (підписи) і справа, тож стовпчики стоять рівно по центру картки ---------- */
 .chart{height:206px;padding:16px var(--p) 10px}
@@ -132,7 +154,7 @@ button:disabled{cursor:default}
 .bc{position:relative;height:100%;--g:24px;touch-action:pan-y}
 .bc .gl{position:absolute;left:var(--g);right:var(--g);height:0;border-top:1px solid var(--grid)}
 .bc .gl b{position:absolute;right:calc(100% + 6px);top:-8px;font-size:11px;line-height:16px;font-weight:500;color:var(--muted);white-space:nowrap}
-.bc .plot{position:absolute;left:var(--g);right:var(--g);top:0;bottom:22px;display:flex;align-items:flex-end}
+.bc .plot{position:absolute;left:var(--g);right:var(--g);top:0;bottom:22px;display:flex;align-items:flex-end;cursor:pointer}
 .bc .col{flex:1 1 0;min-width:0;height:100%;display:flex;align-items:flex-end;justify-content:center}
 .bc .bv{width:min(26px,58%);height:0;border-radius:7px 7px 3px 3px;background:linear-gradient(180deg,var(--c1),var(--c2));transition:height .7s var(--spring),opacity .2s}
 .bc .xs{position:absolute;left:var(--g);right:var(--g);bottom:0;height:16px;display:flex;font-size:11px;line-height:16px;color:var(--muted)}
@@ -141,6 +163,11 @@ button:disabled{cursor:default}
 .bc .tip{position:absolute;z-index:2;left:0;bottom:0;transform:translate(-50%,-8px) scale(.9);opacity:0;pointer-events:none;background:var(--text);color:var(--card);border-radius:10px;padding:6px 10px;font-size:12px;line-height:1.3;white-space:nowrap;text-align:center;transition:opacity .15s,transform .25s var(--spring)}
 .bc .tip b{font-size:14px}
 .bc.pick .tip{opacity:1;transform:translate(-50%,-8px)}
+/* Хто найбільше в стовпчику, який вибрано на графіку. */
+.picks{display:grid;grid-template-rows:0fr;transition:grid-template-rows .45s var(--out)}
+.picks.open{grid-template-rows:1fr}
+.picks>div{min-height:0;overflow:hidden}
+.picks .card{margin-top:var(--gap);padding:6px var(--p)}
 
 /* ---------- Рядки списків: значок | назва й число | смужка ---------- */
 .row{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 0}
@@ -157,52 +184,72 @@ button:disabled{cursor:default}
 .ti{width:26px;height:26px}
 .ti.gen{display:inline-flex;align-items:center;justify-content:center;border-radius:8px;background:var(--soft);color:var(--muted);font-weight:800;font-size:15px}
 
-/* ---------- Нагороди: медаль, назва, скільки людей її має; хто саме (від першого) — у списку, що розгортається ---------- */
+/* ---------- Те, що розгортається: рядок-кнопка і вміст під ним ---------- */
+.exp-head{display:flex;align-items:center;gap:10px;width:100%;padding:0;border:none;background:none;text-align:left}
+button.exp-head:active:not(:disabled){transform:scale(.98)}
+.exp-chev{width:18px;height:18px;flex:none;color:var(--muted);transition:transform .45s var(--spring)}
+.exp.open>.exp-head .exp-chev{transform:rotate(180deg)}
+.exp-body{display:grid;grid-template-rows:0fr;transition:grid-template-rows .45s var(--out)}
+.exp.open>.exp-body{grid-template-rows:1fr}
+.exp-body>div{min-height:0;overflow:hidden}
+.exp-in{opacity:0;transform:translateY(-6px);transition:opacity .25s,transform .45s var(--out)}
+.exp.open>.exp-body .exp-in{opacity:1;transform:none}
+.exp-in{padding:2px 0 10px 46px}
+/* Люди в розгорнутому вмісті: літера, ім'я, число. */
+.ppl{display:flex;flex-direction:column;gap:2px}
+.pp{display:flex;align-items:center;gap:8px;min-height:30px;font-size:14px}
+.pp .n{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pp b{font-variant-numeric:tabular-nums;font-weight:700}
+.pp.me .n{font-weight:700}
+.ava.xs{width:24px;height:24px;font-size:11px;box-shadow:inset 0 -2px 0 rgba(150,70,10,.18)}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px}
+.cols .h,.trio .l{font-size:12px;color:var(--muted);font-weight:600}
+.trio{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px;margin-bottom:10px}
+.trio .v{font-size:17px;font-weight:800;font-variant-numeric:tabular-nums;font-family:var(--display)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips span{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 10px;border-radius:999px;background:var(--soft);font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+
+/* ---------- Нагороди ---------- */
 .award+.award{margin-top:var(--gap)}
 .card.award{padding:10px var(--p)}
-.aw-head{display:flex;align-items:center;gap:12px;width:100%;padding:0;border:none;background:none;text-align:left}
-button.aw-head:active{transform:scale(.97)}
-.aw-chev{width:20px;height:20px;flex:none;margin-left:-4px;color:var(--muted);transition:transform .45s var(--spring)}
-.award.open .aw-chev{transform:rotate(180deg)}
-.aw-body{display:grid;grid-template-rows:0fr;transition:grid-template-rows .45s var(--out)}
-.award.open .aw-body{grid-template-rows:1fr}
-.aw-body>div{min-height:0;overflow:hidden}
-.aw-body .aw-list{opacity:0;transform:translateY(-6px);transition:opacity .25s,transform .45s var(--out)}
-.award.open .aw-list{opacity:1;transform:none}
 .badge{width:52px;height:52px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:26px;line-height:1;background:radial-gradient(circle at 35% 28%,var(--b0),var(--b1) 68%,var(--b2));box-shadow:inset 0 -3px 0 rgba(60,30,10,.16),inset 0 2px 1px rgba(255,255,255,.55),0 3px 10px rgba(100,55,20,.14)}
 .badge.off{filter:grayscale(1);opacity:.45}
 .award .badge{width:40px;height:40px;font-size:21px}
-.aw-head p{flex:1;min-width:0;font-size:16px;font-weight:800}
+.award .exp-head p{flex:1;min-width:0;font-size:16px;font-weight:800}
 .aw-n{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
-.aw-n.zero{color:var(--muted);opacity:.6;margin-right:28px}
+.aw-n.zero{color:var(--muted);opacity:.6;margin-right:26px}
 .aw-list{margin-top:10px;padding-top:2px;border-top:.5px solid var(--border)}
-.award .empty{padding:10px 0 0}
+.award .exp-in{padding:0}
 .ava.sm{width:30px;height:30px;font-size:13px;box-shadow:inset 0 -2px 0 rgba(150,70,10,.18)}
 .row.mine{background:var(--accent-soft);border-radius:var(--r-ctl);margin:0 -6px;padding:6px}
 .row .dt{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums;flex:none}
 
-/* ---------- Рейтинг: кремовий шар «вершків» зверху ---------- */
+/* ---------- Рейтинг: кремовий шар «вершків» зверху; у кожного — шапка вершків з номером ---------- */
 .board{overflow:hidden;padding-bottom:6px}
 .layer{background:var(--layer);padding:8px 8px 0}
 .layer .bar{background:var(--layer-track)}
-.board .row{padding:6px;border-radius:var(--r-ctl)}
-.board .row.me{background:var(--accent-soft)}
-.board .rk{color:var(--muted);font-size:15px;font-weight:600}
+.board .exp{border-radius:var(--r-ctl)}
+.board .exp>.exp-head{padding:6px;border-radius:var(--r-ctl)}
+.board .exp.me{background:var(--accent-soft)}
+.board .exp-in{padding:2px 6px 10px 52px}
+.board .lead{width:40px}
 .edge{position:relative;height:18px}
 .edge svg{display:block;width:100%;height:18px}
 .edge svg path{fill:var(--layer)}
-.tag{position:absolute;right:14px;top:-4px;display:inline-flex;align-items:center;gap:4px;height:22px;font-size:12px;font-weight:800;padding:0 9px;border-radius:999px;background:var(--cream);color:var(--cream-ink);box-shadow:0 1px 3px rgba(100,55,20,.18)}
 .rest{padding:0 8px}
 
 /* ---------- Шапки вершків і частинки (3D-картинки з npm run sprites, рухає їх CSS з частотою екрана) ---------- */
-.dl{position:relative;display:inline-block;flex:none;width:var(--s);height:var(--s)}
+.dl{position:relative;display:inline-block;flex:none;width:var(--s);height:var(--s);-webkit-user-select:none;user-select:none}
 .dl .w,.dl .c,.dl .k{position:absolute;inset:0;display:block}
 .dl .w{inset:-20% -10% 0;transform-origin:50% 88%;will-change:transform;animation:jelly 3.6s ease-in-out var(--dl,0s) infinite}
 .dl.boing .w{animation:boing .9s ease-in-out}
 .dl .c{background:url(sprites/dollop.webp) 50% 100%/100% 100% no-repeat}
 .dl .k{background:url(sprites/dollop-cherry.webp) 50% 100%/100% 100% no-repeat;transform-origin:52.5% 38%;will-change:transform;animation:bob 3.6s ease-in-out var(--dl,0s) infinite}
 .dl.boing .k{animation:bob .9s ease-in-out}
-.dl b{position:absolute;left:0;right:0;bottom:12%;text-align:center;font-weight:800;color:#7a3c12;font-family:var(--font);line-height:1;text-shadow:0 1px 0 rgba(255,255,255,.8)}
+/* Номер місця — карамельна цифра в шоколадному обведенні просто на вершках; рухається разом з ними і не виділяється. */
+.dl b{position:absolute;left:0;right:0;bottom:9%;text-align:center;font-family:var(--display);font-weight:900;line-height:1;letter-spacing:-.04em;pointer-events:none;
+ color:#ffb35c;background:linear-gradient(180deg,#ffd08a 0%,#f39a3d 55%,#c8641c 100%);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+ filter:drop-shadow(0 0 .6px #5a2a0e) drop-shadow(0 0 .6px #5a2a0e) drop-shadow(0 1px 0 #5a2a0e) drop-shadow(0 1.5px 1.5px rgba(90,42,14,.35))}
 /* Пружне погойдування: стиск, витягування, кілька затухаючих коливань і спокій. */
 @keyframes jelly{0%,38%,100%{transform:none}5%{transform:scale(1.12,.86)}11%{transform:scale(.9,1.12) skewX(-3deg)}17%{transform:scale(1.06,.95) skewX(2deg)}23%{transform:scale(.97,1.035) skewX(-1deg)}30%{transform:scale(1.012,.99)}}
 @keyframes boing{0%,100%{transform:none}12%{transform:scale(1.18,.8)}30%{transform:scale(.88,1.16)}48%{transform:scale(1.07,.94)}66%{transform:scale(.97,1.03)}82%{transform:scale(1.01,.99)}}
@@ -232,18 +279,18 @@ button.aw-head:active{transform:scale(.97)}
 .kv.sub{padding-left:12px;font-size:14px}
 button.kv:active:not(:disabled){transform:none;opacity:.6}
 .ok{color:var(--ok)}
-.title-row{display:flex;align-items:center;gap:10px;min-height:36px}
-.title-row p{font-size:20px;font-weight:800}
 .progress .bar i{transition:width .4s var(--out)}
 .progress .pl{display:flex;justify-content:space-between;gap:10px;font-size:14px;margin-bottom:6px}
 .state{text-align:center;padding:40px var(--page) 0;font-size:15px}
 .state p+p{margin-top:8px}
 .state .soon{font-size:26px;font-weight:800;margin-top:28vh}
-
-/* Заставка (усі ділянки — у пікселях кадру чашки 448 px). З-під шапки ллється струмінь вершків, збоку під'їжджає чашка й гальмує під ним;
-   удар об каву, спіраль і кінчик — кадри pour.webp на canvas .pp. Вище кадрів струмінь малює сторінка: .st стоїть на верхньому краї кадрів,
-   над ним стовпчик .stc (розтягнутий рядок першого кадру), під ним крапля .sth (верхня смуга першого кадру), поки струмінь падає.
-   Потім падає вишня, а її удар — кадри splash.webp на другому canvas. */
+</style>
+<style>
+/* Заставка (усі ділянки — у пікселях кадру чашки 448 px). З-під шапки виїжджає зірчаста насадка кондитерського мішка (.nz),
+   з неї видавлюються рубчасті вершки; збоку під'їжджає чашка й гальмує під струменем.
+   Удар об каву, спіраль і кінчик — кадри pour.webp на canvas .pp. Вище кадрів струмінь малює сторінка: .st стоїть на верхньому краї кадрів,
+   над ним стовпчик .stc (розтягнутий рядок першого кадру; низ стовпчика плавно переходить у кадри), під ним крапля .sth
+   (верхня смуга першого кадру), поки струмінь падає. Потім насадка ховається, падає вишня, а її удар — кадри splash.webp на другому canvas. */
 .loader{position:relative;isolation:isolate;width:180px;height:180px;margin:0 auto 4px;opacity:0;transition:opacity .2s}
 .loader.ready{opacity:1}
 .loader .cup,.loader .cupi,.loader .cg{position:absolute;inset:0}
@@ -261,9 +308,16 @@ button.kv:active:not(:disabled){transform:none;opacity:.6}
 .loader .st{position:absolute;left:45.536%;width:8.929%;top:20.982%;height:0;visibility:hidden}
 .loader.go .st{visibility:visible}
 .loader.poured .st{visibility:hidden}
-.loader .stc{left:0;bottom:0;width:100%;height:0;border-radius:99px 99px 0 0}
+.loader .stc{left:0;bottom:calc(-1*var(--j,0px));width:100%;height:0;-webkit-mask-image:linear-gradient(#000 calc(100% - var(--j,0px)),transparent);mask-image:linear-gradient(#000 calc(100% - var(--j,0px)),transparent)}
 .loader .sth{left:0;top:0;width:100%;height:auto}
 .loader.pour .sth{visibility:hidden}
+/* Насадка: верх ховається під шапкою, кінчик — там, де починається струмінь. */
+.loader .nz{position:absolute;z-index:1;left:50%;top:var(--nzt,0);width:var(--nzw,60px);height:var(--nzw,60px);background:url(sprites/nozzle.webp) center/100% 100% no-repeat;transform:translate(-50%,-160%);visibility:hidden;will-change:transform}
+.loader.go .nz{visibility:visible;animation:nz-in var(--nzin,.5s) var(--spring) both}
+.loader.go.poured .nz{animation:nz-out .45s cubic-bezier(.5,0,.85,.4) .15s both}
+.loader.done .nz{visibility:hidden}
+@keyframes nz-in{from{transform:translate(-50%,-160%)}to{transform:translate(-50%,-100%)}}
+@keyframes nz-out{from{transform:translate(-50%,-100%)}to{transform:translate(-50%,-160%)}}
 .loader .dsh,.loader .drp{left:37.946%;top:4.911%;width:24.107%;height:25%;opacity:0;background:center/100% 100% no-repeat}
 .loader .dsh{background-image:url(sprites/drop-shadow.webp)}
 .loader .drp{background-image:url(sprites/drop.webp);transform-origin:47% 91%}
@@ -272,7 +326,7 @@ button.kv:active:not(:disabled){transform:none;opacity:.6}
 .loader.done:not(.hit) .drp,.loader.done:not(.hit) .dsh{opacity:1}
 .loader.hit .drp,.loader.hit .dsh{animation:none;opacity:0}
 .loader.hit .cg{animation:cream-hit var(--hit) ease-out}
-/* У темній темі чашка стоїть у теплому світлі, а не на чорному, і трохи приглушена (струмінь — так само, щоб не було шва). */
+/* У темній темі чашка стоїть у теплому світлі, а не на чорному, і трохи приглушена. */
 [data-theme=dark] .loader::before{content:"";position:absolute;z-index:-1;left:-55%;right:-55%;top:-30%;bottom:-35%;background:radial-gradient(closest-side,rgba(255,176,105,.17),rgba(255,176,105,.07) 55%,rgba(255,176,105,0))}
 [data-theme=dark] .loader .cupi{filter:brightness(.86) saturate(.92)}
 /* Чашка їде збоку, гальмує й хитається вперед-назад; стає рівно до того, як у неї влучає струмінь. */
@@ -310,14 +364,14 @@ button.kv:active:not(:disabled){transform:none;opacity:.6}
 .sheet p+p{margin-top:8px}
 .sheet .btn{margin-top:var(--page)}
 
-/* ---------- «Ваш рік у Вершках» ---------- */
+/* ---------- Підсумок року групи: картки, вміст яких з'являється по черзі ---------- */
 .story{position:fixed;top:0;bottom:0;left:50%;width:min(100%,480px);transform:translateX(-50%);z-index:20;display:flex;flex-direction:column;overflow:hidden;user-select:none;-webkit-user-select:none;color:var(--fg);background:var(--sbg);transition:color .6s;touch-action:manipulation}
-.band{position:relative;z-index:3;background:var(--cream);color:var(--cream-ink);padding:10px var(--page) 4px}
+.band{position:relative;z-index:3;color:var(--cream-ink);padding:10px var(--page) 4px}
 .sbars{display:flex;gap:4px}
 .sbars i{flex:1;height:3px;border-radius:2px;background:rgba(58,34,20,.18);overflow:hidden}
 .sbars b{display:block;height:100%;background:#3a2214;transform-origin:left;transform:scaleX(0)}
 .sbars i.done b{transform:none}
-.sbars i.cur b{animation:fill-bar 5.5s linear forwards}
+.sbars i.cur b{animation:fill-bar var(--dur,5.5s) linear forwards}
 .story.paused .sbars i.cur b{animation-play-state:paused}
 @keyframes fill-bar{to{transform:scaleX(1)}}
 .story-top{display:flex;align-items:center;justify-content:space-between;height:44px;margin-top:4px}
@@ -325,18 +379,56 @@ button.kv:active:not(:disabled){transform:none;opacity:.6}
 .bubbles .fl{position:absolute;animation:float var(--t) ease-in-out infinite alternate;pointer-events:none}
 .bubbles .fl i{display:block}
 @keyframes float{from{transform:translate(0,0)}to{transform:translate(var(--x),-80px)}}
-.story-body{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;justify-content:center;gap:var(--gap);padding:40px 24px 0}
-.story-body>*{animation:rise var(--t-in) var(--out) both;animation-delay:calc(var(--d,0)*var(--step))}
+.story-body{position:relative;z-index:1;flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;gap:10px;padding:40px 22px 8px}
 .story-body .lbl{font-size:18px;font-weight:700;opacity:.85}
 .story-body .big{font-size:76px;font-weight:800;line-height:1.05;white-space:nowrap;font-variant-numeric:tabular-nums}
 .story-body .sub{font-size:19px;font-weight:600;opacity:.92}
+.story-body .h{font-size:26px;font-weight:800;line-height:1.15}
+.story.paused .story-body *{animation-play-state:paused!important}
+/* Поява вмісту картки: кожен .rv — у свою чергу (--i); у топах — з останнього місця до першого. */
+.story-body .rv{animation:pop .6s var(--spring) both;animation-delay:calc(var(--i,0)*var(--rs,380ms) + 200ms)}
+@keyframes pop{from{opacity:0;transform:translateY(18px) scale(.92)}to{opacity:1;transform:none}}
+.sgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sbox{padding:14px;border-radius:18px;background:var(--pane)}
+.sbox .v{font-size:34px;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sbox .l{font-size:14px;font-weight:600;opacity:.85;margin-top:2px}
+.slist{display:flex;flex-direction:column;gap:8px}
+.si{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 12px;border-radius:18px;background:var(--pane)}
+.si .n{flex:1;min-width:0;font-size:17px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.si .n small{display:block;font-size:13px;font-weight:600;opacity:.8;overflow:hidden;text-overflow:ellipsis}
+.si>b{font-size:21px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.si.first{background:var(--pane2)}
+.si .rk{width:40px;flex:none;display:flex;justify-content:center;font-size:20px;font-weight:800}
+.mbars{position:relative;display:flex;align-items:flex-end;gap:5px;height:170px;padding-top:24px}
+.mbars .c{flex:1;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px}
+.mbars .c i{display:block;width:100%;border-radius:7px 7px 3px 3px;background:currentColor;opacity:.55;transform-origin:bottom;animation:grow .7s var(--spring) both;animation-delay:calc(var(--i,0)*70ms + 300ms)}
+.mbars .c.best i{opacity:1}
+.mbars .c span{font-size:10px;font-weight:700;opacity:.75}
+.story.paused .mbars i{animation-play-state:paused}
+@keyframes grow{from{transform:scaleY(0)}to{transform:none}}
+.remo{display:flex;align-items:flex-end;justify-content:center;gap:14px;flex-wrap:wrap}
+.remo span{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:15px;font-weight:800;font-variant-numeric:tabular-nums}
+.remo span i{font-style:normal;line-height:1}
+/* Найпопулярніші повідомлення: картка відкриває повідомлення в групі. */
+.post{display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:8px 12px;border:none;border-radius:18px;background:var(--pane);color:inherit;text-align:left}
+.post.first{background:var(--pane2)}
+.post .n{flex:1;min-width:0}
+.post .n p{font-size:16px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.post .n small{display:block;font-size:13px;font-weight:600;opacity:.8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.post .rx{display:flex;gap:8px;margin-top:3px;font-size:14px;font-weight:800;font-variant-numeric:tabular-nums}
+.post svg{width:20px;height:20px;flex:none;opacity:.8}
+.post>b{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
+.sbadge{display:flex;align-items:center;gap:10px;min-height:52px;padding:6px 12px 6px 6px;border-radius:18px;background:var(--pane)}
+.sbadge .badge{width:40px;height:40px;font-size:21px}
+.sbadge p{flex:1;min-width:0;font-size:15px;font-weight:800}
+.sbadge p small{display:block;font-size:13px;font-weight:600;opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .story-foot{position:relative;z-index:1;display:flex;flex-direction:column;gap:var(--gap);padding:0 24px calc(24px + env(safe-area-inset-bottom))}
 .btn.white{background:#fff;color:#3a2214}
 .btn.clear{background:rgba(255,255,255,.2);color:inherit}
 
 @media (prefers-reduced-motion:reduce){
  *,*::before,*::after{animation:none!important;transition:none!important}
- .logo{opacity:1}.drips{clip-path:none}
+ .logo,.me-btn{opacity:1}.drips{clip-path:none}
  .sbars i.cur b{transform:none}
 }
 </style>
@@ -346,40 +438,49 @@ button.kv:active:not(:disabled){transform:none;opacity:.6}
 <header class="top" id="top">
   <div class="row1">
     <img class="logo" id="logo" src="sprites/logo.webp" width="131" height="32" alt="Vershky">
-    <button class="icon-btn hidden" id="gear" aria-label="Налаштування"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+    <div class="hdr-r">
+      <button class="icon-btn hidden" id="gear" aria-label="Налаштування"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+      <button class="me-btn hidden" id="meBtn" aria-label="Моя статистика"></button>
+    </div>
   </div>
   <div class="drips" id="drips" aria-hidden="true"></div>
 </header>
 <div class="app">
   <main class="main">
     <div class="state" id="state">
-      <div class="loader" id="loader" aria-hidden="true"><div class="cup"><i class="cupi"></i><div class="cg"><canvas class="pp" width="224" height="180"></canvas><canvas class="sp" width="224" height="255"></canvas><i class="dsh"></i><i class="drp"></i></div></div><div class="st"><canvas class="stc" width="40" height="1"></canvas><canvas class="sth" width="40" height="46"></canvas></div></div>
-      <p class="muted">Збиваємо вершки…</p>
+      <div class="loader" id="loader" aria-hidden="true"><div class="cup"><i class="cupi"></i><div class="cg"><canvas class="pp" width="224" height="180"></canvas><canvas class="sp" width="224" height="255"></canvas><i class="dsh"></i><i class="drp"></i></div></div><div class="st"><canvas class="stc" width="40" height="1"></canvas><canvas class="sth" width="40" height="46"></canvas></div><i class="nz"></i></div>
     </div>
 
     <div id="nav" class="hidden">
-      <div class="seg" id="tabs" role="tablist"><i class="thumb"></i><button data-v="me" class="on">Моя</button><button data-v="ch">Група</button><button data-v="aw">Нагороди</button></div>
+      <div class="seg" id="tabs" role="tablist"><i class="thumb"></i><button data-v="ch" class="on">Група</button><button data-v="aw">Нагороди</button></div>
       <div class="seg sm" id="periods"><i class="thumb"></i><button data-v="week">Тиждень</button><button data-v="month" class="on">Місяць</button><button data-v="all">Весь час</button></div>
     </div>
 
     <section id="tab-me" class="hidden">
-        <button class="wrap-entry hidden" id="wrapBtn"><span class="lead" id="wrapIcon"></span><span class="wl display" id="wrapLabel"></span><span class="chev" aria-hidden="true">›</span></button>
-        <div class="card me">
-          <div class="ava display" id="ava"></div>
-          <div class="who"><p class="nm"><span id="meName"></span> <span class="muted" style="font-weight:400">· ви</span></p>
-            <p class="sub"><span id="rank"></span><span id="cream" class="chip hidden"><i class="pt sparkle ui" style="width:14px;height:14px;--dur:2.2s"></i>у вершках</span></p></div>
-          <span class="medal" id="medal"></span>
-        </div>
-        <div class="kpis">
-          <div class="kpi"><p class="l">Повідомлення</p><p class="v display" id="k1" data-num>0</p><p class="d" id="d1"></p></div>
-          <div class="kpi"><p class="l">Реакції</p><p class="v display" id="k2" data-num>0</p><p class="d" id="d2"></p></div>
-          <div class="kpi"><p class="l">Середнє</p><p class="v display" id="k3" data-num>0</p><p class="d" id="d3"></p></div>
-        </div>
-      <div class="sec"><span>Активність</span><div class="seg sm fit" data-for="me"><i class="thumb"></i><button data-v="msgs" class="on"><i class="dot" style="--c:var(--msg)"></i>Повідомлення</button><button data-v="reacts"><i class="dot" style="--c:var(--rea)"></i>Реакції</button></div></div>
+      <div class="title-row"><button class="icon-btn" id="meBack" aria-label="Назад"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button></div>
+      <div class="card prof">
+        <div class="ava" id="ava"></div>
+        <div class="who"><p class="nm display" id="meName"></p>
+          <p class="sub"><span class="chip" id="rank"></span><span id="cream" class="chip hidden"><i class="pt sparkle ui" style="width:14px;height:14px;--dur:2.2s"></i>у вершках</span></p></div>
+        <span class="medal" id="medal"></span>
+      </div>
+      <div class="seg sm" id="mePeriods"><i class="thumb"></i><button data-v="week">Тиждень</button><button data-v="month" class="on">Місяць</button><button data-v="all">Весь час</button></div>
+      <div class="kpis four">
+        <div class="kpi"><p class="l">Повідомлення</p><p class="v display" id="k1" data-num>0</p><p class="d" id="d1"></p></div>
+        <div class="kpi"><p class="l">Отримали реакцій</p><p class="v display" id="k2" data-num>0</p><p class="d" id="d2"></p></div>
+        <div class="kpi"><p class="l">Поставили реакцій</p><p class="v display" id="k4" data-num>0</p><p class="d" id="d4"></p></div>
+        <div class="kpi"><p class="l">Реакцій на повідомлення</p><p class="v display" id="k3" data-num>0</p><p class="d" id="d3"></p></div>
+      </div>
+      <p class="sec">Активність</p>
+      <div class="seg sm" data-for="me"><i class="thumb"></i><button data-v="msgs" class="on"><i class="dot" style="--c:var(--msg)"></i>Повідомлення</button><button data-v="reacts"><i class="dot" style="--c:var(--rea)"></i>Отримані</button><button data-v="given"><i class="dot" style="--c:var(--giv)"></i>Поставлені</button></div>
       <div class="card chart"><div class="bc" id="c1" role="img" aria-label="Ваша активність по періодах"></div></div>
       <div id="meTopics" class="hidden"><p class="sec">Мої теми</p><div class="card" id="t1"></div></div>
       <p class="sec">Отримані реакції</p>
       <div class="card" id="r1"></div>
+      <p class="sec">Поставлені реакції</p>
+      <div class="card" id="r3"></div>
+      <p class="sec">Мої нагороди</p>
+      <div class="mybadges" id="myAw"></div>
     </section>
 
     <section id="tab-ch" class="hidden">
@@ -390,9 +491,9 @@ button.kv:active:not(:disabled){transform:none;opacity:.6}
         <div class="kpi"><p class="l">Учасники</p><p class="v display" id="ck3" data-num>0</p><p class="d" id="cd3"></p></div>
       </div>
       <div class="sec"><span>Активність</span><div class="seg sm fit" data-for="ch"><i class="thumb"></i><button data-v="msgs" class="on"><i class="dot" style="--c:var(--msg)"></i>Повідомлення</button><button data-v="reacts"><i class="dot" style="--c:var(--rea)"></i>Реакції</button></div></div>
-      <div class="card chart"><div class="bc" id="c2" role="img" aria-label="Активність групи по періодах"></div></div>
+      <div><div class="card chart"><div class="bc" id="c2" role="img" aria-label="Активність групи по періодах"></div></div><div class="picks" id="c2picks"><div><div class="card" id="c2list"></div></div></div></div>
       <p class="sec">Рейтинг учасників</p>
-      <div id="board"></div>
+      <div><div class="seg sm" id="rankBy"><i class="thumb"></i><button data-v="msgs" class="on"><i class="dot" style="--c:var(--msg)"></i>Повідомлення</button><button data-v="reacts"><i class="dot" style="--c:var(--rea)"></i>Отримали</button><button data-v="given"><i class="dot" style="--c:var(--giv)"></i>Поставили</button></div><div id="board"></div></div>
       <div id="chTopics" class="hidden"><p class="sec">Теми</p><div class="card" id="t2"></div></div>
       <p class="sec">Реакції групи</p>
       <div class="card" id="r2"></div>
@@ -432,7 +533,7 @@ button.kv:active:not(:disabled){transform:none;opacity:.6}
     </section>
   </main>
 
-  <section id="story" class="story hidden" aria-label="Ваш рік у Вершках">
+  <section id="story" class="story hidden" aria-label="Підсумок року">
     <div class="band">
       <div class="sbars" id="sBars"></div>
       <div class="story-top"><img src="sprites/logo.webp" width="111" height="27" alt="Vershky"><button class="icon-btn" id="storyX" aria-label="Закрити"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
@@ -458,18 +559,22 @@ button.kv:active:not(:disabled){transform:none;opacity:.6}
 const importer=()=>import('./import.js');
 
 const MONTHS=['січ','лют','бер','кві','тра','чер','лип','сер','вер','жов','лис','гру'];
-/** Картки року: ваніль, карамель, полуниця, шоколад. */
+const MONTHS_GEN=['січня','лютого','березня','квітня','травня','червня','липня','серпня','вересня','жовтня','листопада','грудня'];
+/** Картки року: ваніль, карамель, полуниця, шоколад, фісташка, чорниця. pane — підкладка рядків на картці. */
 const SLIDES=[
- {bg:'linear-gradient(160deg,#ffe6a8,#ffb453 60%,#f58f2a)',fg:'#3a2214'},
- {bg:'linear-gradient(160deg,#f08a35,#c2531a 55%,#8a330c)',fg:'#fff4e2'},
- {bg:'linear-gradient(160deg,#ff6f98,#e93a6a 55%,#a81c4a)',fg:'#fff'},
- {bg:'linear-gradient(160deg,#7a4428,#45230f 55%,#1f0f06)',fg:'#ffe9c9'}];
+ {bg:'linear-gradient(160deg,#ffe6a8,#ffb453 60%,#f58f2a)',fg:'#3a2214',pane:'rgba(58,34,20,.09)',pane2:'rgba(255,255,255,.55)'},
+ {bg:'linear-gradient(160deg,#f08a35,#c2531a 55%,#8a330c)',fg:'#fff4e2',pane:'rgba(255,255,255,.15)',pane2:'rgba(255,255,255,.28)'},
+ {bg:'linear-gradient(160deg,#ff6f98,#e93a6a 55%,#a81c4a)',fg:'#fff',pane:'rgba(255,255,255,.16)',pane2:'rgba(255,255,255,.3)'},
+ {bg:'linear-gradient(160deg,#7a4428,#45230f 55%,#1f0f06)',fg:'#ffe9c9',pane:'rgba(255,233,201,.1)',pane2:'rgba(255,233,201,.2)'},
+ {bg:'linear-gradient(160deg,#c9e8a6,#8cc46a 55%,#4f8a3a)',fg:'#1f3312',pane:'rgba(31,51,18,.1)',pane2:'rgba(255,255,255,.5)'},
+ {bg:'linear-gradient(160deg,#a99bff,#6c58e6 55%,#3b2a9e)',fg:'#fff',pane:'rgba(255,255,255,.15)',pane2:'rgba(255,255,255,.28)'}];
 
 const $=id=>document.getElementById(id);
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const fmt=n=>Number(n).toLocaleString('uk-UA');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const plural=(n,a,b,c)=>{n=Math.abs(Math.round(n));const m=n%10,h=n%100;return m===1&&h!==11?a:m>=2&&m<=4&&(h<12||h>14)?b:c};
+const units=(n,...f)=>`${fmt(n)} ${plural(n,...f)}`;
 /** ❤ та інші символи з Bot API показуємо кольоровими емодзі. */
 const emo=e=>{const cp=[...e];return cp.length===1&&/[☀-➿]/.test(e)?e+'️':e};
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -515,7 +620,7 @@ if(tg){tg.ready();tg.expand()}
 function api(path,opts={}){
  if(DEMO)return path==='/api/stats'?fetch('demo.json'):Promise.reject(new Error('demo'));
  return fetch(path,{...opts,headers:{...(opts.headers||{}),Authorization:'tma '+tg.initData}})}
-function showState(html){['nav','tab-me','tab-ch','tab-aw','tab-set'].forEach(id=>$(id).classList.add('hidden'));$('state').innerHTML=html;$('state').classList.remove('hidden')}
+function showState(html){['nav','tab-me','tab-ch','tab-aw','tab-set'].forEach(id=>$(id).classList.add('hidden'));$('meBtn').classList.add('hidden');$('state').innerHTML=html;$('state').classList.remove('hidden')}
 
 // ---------- Шапка: край вершків і крапельки ----------
 /** Довгі краплі на header.webp (період 480 px): [x, низ від верху картинки, радіус кінчика, період, затримка]. Числа друкує npm run sprites. */
@@ -539,21 +644,24 @@ function drips(el,drops){
 Promise.race([Promise.all(['sprites/header.webp','sprites/logo.webp'].map(picture)),wait(1500)]).catch(()=>{}).then(()=>$('top').classList.add('in'));
 let resizeT;addEventListener('resize',()=>{clearTimeout(resizeT);resizeT=setTimeout(()=>{drips($('drips'),true);if(!$('story').classList.contains('hidden'))drips($('storyDrips'));placeAll()},150)});
 
-/** Шапка вершків з номером місця; у першого — з вишнею. Кожна гойдається у свій момент, від дотику підстрибує. */
+/**
+ * Шапка вершків; номер місця намальований на ній карамельною цифрою (не виділяється), вишня — лише в першого.
+ * Кожна гойдається у свій момент, від дотику підстрибує.
+ */
 function dollop(rank,size,label=true){
- const k=rank===1;
- return `<span class="dl" style="--s:${size}px;--dl:-${(Math.random()*3.6).toFixed(2)}s" role="img" aria-label="${rank} місце"><i class="w"><i class="c"></i>${k?'<i class="k"></i>':''}</i>${label?`<b style="font-size:${Math.max(9,Math.round(size*0.27))}px">${rank}</b>`:''}</span>`}
+ const k=rank===1,fs=Math.round(size*(rank>=100?.3:rank>=10?.36:.44));
+ return `<span class="dl" style="--s:${size}px;--dl:-${(Math.random()*3.6).toFixed(2)}s" role="img" aria-label="${rank} місце"><i class="w"><i class="c"></i>${k?'<i class="k"></i>':''}${label?`<b style="font-size:${fs}px">${rank}</b>`:''}</i></span>`}
 document.addEventListener('pointerdown',e=>{const d=e.target.closest('.dl');if(!d||RM)return;d.classList.remove('boing');void d.offsetWidth;d.classList.add('boing');hap.tap()});
 document.addEventListener('animationend',e=>{if(e.animationName==='boing')e.target.closest('.dl')?.classList.remove('boing')});
 
 // ---------- Числа, смужки, стовпчики: одна логіка появи ----------
 /** Число з анімацією: el.$to — значення, el.$f — формат; рахує від поточного (або від нуля під час появи). */
 function setNum(el,to,f=v=>fmt(Math.round(v))){el.$to=to;el.$f=f}
-function count(el,from,delay){
+function count(el,from,delay,dur=700){
  const to=el.$to,f=el.$f;cancelAnimationFrame(el.$raf);clearTimeout(el.$tm);el.$cur=to;
  if(RM||from===to){el.textContent=f(to);return}
  el.textContent=f(from);
- el.$tm=setTimeout(()=>{const t0=performance.now(),dur=700;
+ el.$tm=setTimeout(()=>{const t0=performance.now();
   const step=t=>{const p=Math.max(0,Math.min(1,(t-t0)/dur)),e=1-Math.pow(1-p,3);el.textContent=f(p<1?from+(to-from)*e:to);if(p<1)el.$raf=requestAnimationFrame(step)};
   el.$raf=requestAnimationFrame(step)},delay)}
 /**
@@ -583,10 +691,12 @@ function scale(max){
  for(const n of [2,3,4])for(let p=1;p<=1e7;p*=10)for(const k of p>=10?[1,2,2.5,5]:[1,2,5]){
   const step=k*p,top=step*n;if(top>=max&&(!best||top<best[0]))best=[top,n,step]}
  return best||[1,2,.5]}
-const UNIT={msgs:['повідомлення','повідомлення','повідомлень'],reacts:['реакція','реакції','реакцій']};
+const UNIT={msgs:['повідомлення','повідомлення','повідомлень'],reacts:['реакція','реакції','реакцій'],given:['реакція','реакції','реакцій']};
+const COLOR={msgs:'msg',reacts:'rea',given:'giv',other:'other'};
 /**
  * Стовпчиковий графік без бібліотек. Поля зліва (підписи сітки) і справа однакові, тож стовпчики стоять рівно по центру картки.
  * opt.hi — номер стовпчика, який виділити (решта сірі); дотик показує значення.
+ * opt.onPick — стовпчик вибирається дотиком і лишається вибраним (повторний дотик знімає вибір); функція отримує номер або null.
  */
 function chart(el,labels,data,mode,opt={}){
  const n=data.length,[top,iv,step]=scale(Math.max(1,...data));
@@ -595,14 +705,15 @@ function chart(el,labels,data,mode,opt={}){
   el.innerHTML=`<div class="grid"></div><div class="plot">${data.map(()=>'<div class="col"><i class="bv"></i></div>').join('')}</div><div class="xs">${labels.map(()=>'<span></span>').join('')}</div><div class="tip"></div>`;
   el.$bars=[...el.querySelectorAll('.bv')];
   bindTip(el)}
- el.$labels=labels;el.$data=data;el.$mode=mode;el.$top=top;
+ el.$labels=labels;el.$data=data;el.$mode=mode;el.$top=top;el.$pick=opt.onPick||null;
  const g=Math.max(22,Math.round(fmt(top).length*6.6+8));el.style.setProperty('--g',g+'px');
  el.querySelector('.grid').innerHTML=Array.from({length:iv+1},(_,i)=>`<div class="gl" style="bottom:calc(22px + (100% - 22px)*${i/iv})"><b>${fmt(step*i)}</b></div>`).join('');
  // Підписи під стовпчиками: якщо не вміщаються, показуємо кожен k-й.
  const xs=[...el.querySelectorAll('.xs span')],w=Math.min(innerWidth,480)-2*16-2*14-2*g,longest=Math.max(...labels.map(l=>String(l).length)),k=Math.max(1,Math.ceil(n*(longest*6.4+6)/Math.max(w,1)));
  xs.forEach((s,i)=>{s.textContent=labels[i];s.style.visibility=(n-1-i)%k?'hidden':''});
  el.$bars.forEach((b,i)=>{const hi=opt.hi==null||opt.hi===i,c=opt.hi==null?mode:hi?'msgs':'other';
-  b.style.setProperty('--c1',`var(--${c==='msgs'?'msg':c==='reacts'?'rea':'other'}1)`);b.style.setProperty('--c2',`var(--${c==='msgs'?'msg':c==='reacts'?'rea':'other'}2)`)});
+  b.style.setProperty('--c1',`var(--${COLOR[c]}1)`);b.style.setProperty('--c2',`var(--${COLOR[c]}2)`)});
+ if(el.$sel!=null)el.$show(el.$sel,true);
  if(el.offsetParent)playChart(el,0,false)}
 /** Стовпчики графіка ростуть до своїх значень: з нуля під час появи або від поточних під час оновлення. */
 function playChart(el,delay,fromZero){
@@ -611,30 +722,54 @@ function playChart(el,delay,fromZero){
  el.$bars.forEach((b,i)=>{const v=el.$data[i];b.style.transition='';b.style.transitionDelay=fromZero?(delay+Math.min(i*30,240))+'ms':'0ms';b.style.height=(v>0?Math.max(2.5,v/el.$top*100):0)+'%'})}
 function bindTip(el){
  const plot=el.querySelector('.plot'),tip=el.querySelector('.tip');let cur=-1,timer;
- const show=x=>{const r=plot.getBoundingClientRect(),n=el.$n,i=Math.max(0,Math.min(n-1,Math.floor((x-r.left)/r.width*n)));
-  clearTimeout(timer);if(i!==cur){cur=i;hap.sel()}
+ const at=x=>{const r=plot.getBoundingClientRect();return Math.max(0,Math.min(el.$n-1,Math.floor((x-r.left)/r.width*el.$n)))};
+ const show=(i,quiet)=>{
+  clearTimeout(timer);if(i!==cur){cur=i;if(!quiet)hap.sel()}
   el.$bars.forEach((b,j)=>b.classList.toggle('on',j===i));el.classList.add('pick');
-  const v=el.$data[i],u=UNIT[el.$mode]||UNIT.msgs;
+  const v=el.$data[i],u=UNIT[el.$mode]||UNIT.msgs,r=plot.getBoundingClientRect();
   tip.innerHTML=`<b>${fmt(v)}</b> ${plural(v,...u)}<br><span style="opacity:.7">${esc(el.$labels[i])}</span>`;
-  const g=parseFloat(getComputedStyle(el).getPropertyValue('--g'))||0,colW=r.width/n,h=el.$bars[i].offsetHeight;
-  tip.style.left=Math.min(Math.max(g+colW*(i+.5),60),el.clientWidth-60)+'px';tip.style.bottom=(22+h)+'px'};
- const hide=()=>{cur=-1;el.classList.remove('pick')};
- plot.addEventListener('pointerdown',e=>{show(e.clientX);timer=setTimeout(hide,2200)});
- plot.addEventListener('pointermove',e=>{if(e.pointerType==='mouse'||e.buttons)show(e.clientX)});
- plot.addEventListener('pointerleave',e=>{if(e.pointerType==='mouse')hide()});
- plot.addEventListener('pointerup',()=>{clearTimeout(timer);timer=setTimeout(hide,1800)});
+  const g=parseFloat(getComputedStyle(el).getPropertyValue('--g'))||0,colW=r.width/el.$n;
+  const h=(v>0?Math.max(2.5,v/el.$top*100):0)/100*(el.clientHeight-22);
+  tip.style.left=Math.min(Math.max(g+colW*(i+.5),60),el.clientWidth-60)+'px';tip.style.bottom=(22+h)+'px';
+  if(el.$pick&&!quiet)el.$pick(i)};
+ const hide=()=>{cur=-1;el.$sel=null;el.classList.remove('pick');el.$bars.forEach(b=>b.classList.remove('on'));if(el.$pick)el.$pick(null)};
+ el.$show=show;el.$hide=hide;
+ plot.addEventListener('pointerdown',e=>{
+  const i=at(e.clientX);
+  if(el.$pick){if(el.$sel===i)return hide();el.$sel=i;return show(i)}
+  show(i);timer=setTimeout(hide,2200)});
+ plot.addEventListener('pointermove',e=>{if(!el.$pick&&(e.pointerType==='mouse'||e.buttons))show(at(e.clientX))});
+ plot.addEventListener('pointerleave',e=>{if(!el.$pick&&e.pointerType==='mouse')hide()});
+ plot.addEventListener('pointerup',()=>{if(el.$pick)return;clearTimeout(timer);timer=setTimeout(hide,1800)});
 }
 
 // ---------- Списки ----------
+const nameOf=id=>DATA.names&&DATA.names[id]||(id===DATA.user.id?DATA.user.name:'Учасник');
+const initial=n=>esc((String(n).trim()[0]||'?').toUpperCase());
 const bar=(w,c)=>`<div class="bar"><i data-w="${w}" style="--c:${c}"></i></div>`;
+const CHEV='<svg class="exp-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+/** Що розгорнуто (рядки рейтингу, теми, реакції, нагороди); стан живе, поки відкрита апка. */
+const OPEN=new Set();
+/** Розгортаний рядок: key — для запам'ятовування, head — вміст рядка, body — що під ним. */
+const exp=(key,head,body,cls='')=>`<div class="exp${cls?' '+cls:''}${OPEN.has(key)?' open':''}" data-x="${esc(key)}"><button class="exp-head row" aria-expanded="${OPEN.has(key)}">${head}${CHEV}</button><div class="exp-body"><div><div class="exp-in">${body}</div></div></div></div>`;
+document.addEventListener('click',e=>{const h=e.target.closest('.exp-head');if(!h)return;const x=h.parentElement,k=x.dataset.x,open=!x.classList.contains('open');hap.sel();
+ x.classList.toggle('open',open);h.setAttribute('aria-expanded',open);open?OPEN.add(k):OPEN.delete(k)});
+/** Список людей: літера, ім'я, число. */
+const people=(list,u)=>list.length?`<div class="ppl">${list.map(([id,n])=>`<div class="pp${id===DATA.user.id?' me':''}"><span class="ava xs">${initial(nameOf(id))}</span><span class="n">${esc(nameOf(id))}${id===DATA.user.id?' · ви':''}</span><b>${fmt(n)}</b></div>`).join('')}</div>`:'<p class="empty">Поки немає</p>';
 const rows=(list,color)=>{if(!list.length)return '<p class="empty">Поки немає</p>';const mx=list[0][1]||1;
  return list.map(([e,n])=>`<div class="row"><span class="lead emo">${esc(emo(e))}</span><div class="body"><div class="nm"><span></span><span class="val">${fmt(n)}</span></div>${bar(n/mx*100,color)}</div></div>`).join('')};
+/** Реакції групи: дотик розгортає, хто цю реакцію ставив і кому її ставили. */
+const reactRows=list=>{if(!list.length)return '<p class="empty">Поки немає</p>';const mx=list[0][1]||1;
+ return list.map(([e,n,giv,rec])=>exp(`re:${e}`,`<span class="lead emo">${esc(emo(e))}</span><div class="body"><div class="nm"><span></span><span class="val">${fmt(n)}</span></div>${bar(n/mx*100,'var(--rea)')}</div>`,
+  `<div class="cols"><p class="h">Ставили</p><p class="h">Отримали</p>${people(giv.slice(0,6))}${people(rec.slice(0,6))}</div>`)).join('')};
 /** Значок теми: у «Загальної» — решітка, в інших — бульбашка кольору теми з Telegram (поки колір невідомий — один з кольорів Telegram за номером теми). */
 const TOPIC_COLORS=[0x6fb9f0,0xffd67e,0xcb86db,0x8eee98,0xff93b2,0xfb6f5f];
 const topicIcon=(id,color)=>id===1?'<span class="ti gen" aria-hidden="true">#</span>':`<svg class="ti" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5c4.4 0 8 2.9 8 6.6s-3.6 6.6-8 6.6c-.9 0-1.8-.1-2.6-.4L3.3 17.5l1.1-3.4C2.9 12.9 2 11.1 2 9.1 2 5.4 5.6 2.5 10 2.5z" fill="#${(Number.isInteger(color)?color:TOPIC_COLORS[id%6]).toString(16).padStart(6,'0')}"/></svg>`;
+/** Теми: у групі дотик розгортає, хто в темі писав найбільше. */
 const topicRows=(list,group)=>{if(!list.length)return '<p class="empty">Поки немає</p>';const mx=list[0][2]||1;
  return list.map(t=>{const [id,name,n]=t,color=group?t[4]:t[3];
-  return `<div class="row"><span class="lead">${topicIcon(id,color)}</span><div class="body"><div class="nm"><span>${esc(name)}</span><span class="val">${fmt(n)}</span></div>${bar(n/mx*100,'var(--msg)')}${group?`<p class="tm">${fmt(t[3])} ${plural(t[3],'учасник','учасники','учасників')}</p>`:''}</div></div>`}).join('')};
+  const head=`<span class="lead">${topicIcon(id,color)}</span><div class="body"><div class="nm"><span>${esc(name)}</span><span class="val">${fmt(n)}</span></div>${bar(n/mx*100,'var(--msg)')}${group?`<p class="tm">${units(t[3],'учасник','учасники','учасників')}</p>`:''}</div>`;
+  return group?exp(`tp:${id}`,head,people(t[5]||[])):`<div class="row">${head}</div>`}).join('')};
 const dlt=(id,v,abs)=>{const e=$(id);e.className='d';if(v==null){e.textContent='';return}
  if(v===0){e.textContent='=';e.classList.add('muted');return}
  e.textContent=(v>0?'↑ ':'↓ ')+fmt(Math.abs(v))+(abs?'':'%');e.classList.add(v>0?'up':'down')};
@@ -642,102 +777,186 @@ const avgText=v=>v>=10?fmt(Math.round(v)):v.toLocaleString('uk-UA',{minimumFract
 const creamCount=n=>Math.max(1,Math.ceil(n*0.13));
 
 // ---------- Дані на екрані ----------
-let DATA=null,cur='me',period='month';
+let DATA=null,cur='ch',page='main',period='month',rankBy='msgs',pick=null;
 const metric={me:'msgs',ch:'msgs'};
-function render(){
- const P=DATA.periods[period],g=P.group,m=P.me,md=m&&m.delta||[],gd=g.delta||[],zero=P.labels.map(()=>0);
- setNum($('k1'),m?m.msgs:0);setNum($('k2'),m?m.reacts:0);setNum($('k3'),m?m.avg:0,avgText);
- dlt('d1',md[0]);dlt('d2',md[1]);dlt('d3',md[2]);
- $('rank').textContent=m?`${m.rank} місце з ${m.of}`:'Немає повідомлень за цей період';
+const SER={msgs:0,reacts:1,given:2};
+/** Своя статистика — окрема сторінка за круглою іконкою в шапці. */
+function renderMe(){
+ const P=DATA.periods[period],m=P.me,md=m&&m.delta||[],zero=P.labels.map(()=>0);
+ setNum($('k1'),m?m.msgs:0);setNum($('k2'),m?m.reacts:0);setNum($('k4'),m?m.given:0);setNum($('k3'),m?m.avg:0,avgText);
+ dlt('d1',md[0]);dlt('d2',md[1]);dlt('d3',md[2]);dlt('d4',md[3]);
+ $('rank').textContent=m?`${m.rank} місце з ${m.of}`:'Немає активності';
  $('cream').classList.toggle('hidden',!(m&&m.rank<=creamCount(m.of)));
- const medal=m&&m.rank<=3?String(m.rank):'';if($('medal').dataset.r!==medal){$('medal').dataset.r=medal;$('medal').innerHTML=medal?dollop(m.rank,52):''}
- chart($('c1'),P.labels,m?m.series[metric.me==='msgs'?0:1]:zero,metric.me);
+ const medal=m?String(m.rank):'';if($('medal').dataset.r!==medal){$('medal').dataset.r=medal;$('medal').innerHTML=m?dollop(m.rank,52):''}
+ chart($('c1'),P.labels,m?m.series[SER[metric.me]]:zero,metric.me);
  $('r1').innerHTML=rows(m?m.reactions:[],'var(--rea)');
+ $('r3').innerHTML=rows(m?m.givenReactions||[]:[],'var(--giv)');
+ $('meTopics').classList.toggle('hidden',!DATA.forum);
+ if(DATA.forum)$('t1').innerHTML=topicRows(m&&m.topics||[],false);
+ renderMyAwards();
+}
+function renderGroup(){
+ const P=DATA.periods[period],g=P.group,gd=g.delta||[];
  setNum($('ck1'),g.msgs);setNum($('ck2'),g.reacts);setNum($('ck3'),g.members);
  dlt('cd1',gd[0]);dlt('cd2',gd[1]);dlt('cd3',gd[2],true);
- chart($('c2'),P.labels,g.series[metric.ch==='msgs'?0:1],metric.ch);
+ chart($('c2'),P.labels,g.series[SER[metric.ch]],metric.ch,{onPick:i=>{pick=i;renderPicks()}});
+ renderPicks();
  renderBoard(g);
- $('meTopics').classList.toggle('hidden',!DATA.forum);$('chTopics').classList.toggle('hidden',!DATA.forum);
- if(DATA.forum){$('t1').innerHTML=topicRows(m&&m.topics||[],false);$('t2').innerHTML=topicRows(g.topics||[],true)}
- $('r2').innerHTML=rows(g.reactions,'var(--rea)');
+ $('chTopics').classList.toggle('hidden',!DATA.forum);
+ if(DATA.forum)$('t2').innerHTML=topicRows(g.topics||[],true);
+ $('r2').innerHTML=reactRows(g.reactions);
  const wmax=Math.max(...g.weekdays);
  chart($('c3'),['Пн','Вт','Ср','Чт','Пт','Сб','Нд'],g.weekdays,'msgs',{hi:wmax>0?g.weekdays.indexOf(wmax):-1});
 }
-function renderBoard(g){
- if(!g.rating.length){$('board').innerHTML='<div class="card"><p class="empty">Поки немає</p></div>';return}
- const k=Math.min(g.rating.length,creamCount(g.members)),bm=Math.max(1,g.rating[0][2]);
- const row=([id,n,r],i)=>{const me=id===DATA.user.id,top=i<k;
-  return `<div class="row${me?' me':''}"><span class="lead rk num">${i<3?dollop(i+1,34):i+1}</span><div class="body"><div class="nm"><span style="${me?'font-weight:700':''}">${esc(n)}${me?' · ви':''}</span><span class="val">${fmt(r)}</span></div>${bar(r/bm*100,me?'var(--top-bar-me)':top?'var(--top-bar)':'var(--other2)')}</div></div>`};
- const list=g.rating.map(row);
- $('board').innerHTML=`<div class="board"><div class="layer">${list.slice(0,k).join('')}</div><div class="edge"><svg viewBox="0 0 400 18" preserveAspectRatio="none" aria-hidden="true"><path d="M0,0H400V6C370,17 340,4 300,10S230,17 190,9 120,2 85,10 30,16 0,8Z"/></svg><span class="tag"><i class="pt sparkle ui" style="width:12px;height:12px;--dur:2.6s;--dl:-.8s"></i>вершки</span></div><div class="rest">${list.slice(k).join('')}</div></div>`;
+function render(){renderGroup();renderMe();renderAwards()}
+/** Вибраний стовпчик графіка групи: хто в ньому найбільше писав або отримав реакцій. */
+function renderPicks(){
+ const g=DATA.periods[period].group,list=pick==null?null:(g.tops&&g.tops[SER[metric.ch]]||[])[pick];
+ if(list){$('c2list').innerHTML=people(list);play($('c2list'),0,true)}
+ $('c2picks').classList.toggle('open',!!list);
 }
+/** Рейтинг: сортування за вибраним показником; рядок розгортається в усі числа учасника. */
+const RANK_COL={msgs:3,reacts:2,given:4};
+function renderBoard(g){
+ const col=RANK_COL[rankBy],list=g.rating.filter(r=>r[col]>0).sort((a,b)=>b[col]-a[col]||b[2]-a[2]||b[3]-a[3]);
+ if(!list.length){$('board').innerHTML='<div class="card"><p class="empty">Поки немає</p></div>';return}
+ const k=Math.min(list.length,creamCount(g.members)),bm=Math.max(1,list[0][col]);
+ const color={msgs:'var(--msg)',reacts:'var(--rea)',given:'var(--giv)'}[rankBy];
+ const row=([id,n,recv,msgs,given,top],i)=>{const me=id===DATA.user.id,v=[0,0,recv,msgs,given][col];
+  const head=`<span class="lead rk">${dollop(i+1,38)}</span><div class="body"><div class="nm"><span style="${me?'font-weight:700':''}">${esc(n)}${me?' · ви':''}</span><span class="val">${fmt(v)}</span></div>${bar(v/bm*100,me?'var(--top-bar-me)':i<k?'var(--top-bar)':color)}</div>`;
+  const body=`<div class="trio"><div><p class="l">Повідомлення</p><p class="v">${fmt(msgs)}</p></div><div><p class="l">Отримали</p><p class="v">${fmt(recv)}</p></div><div><p class="l">Поставили</p><p class="v">${fmt(given)}</p></div><div><p class="l">Середнє</p><p class="v">${msgs?avgText(recv/msgs):'—'}</p></div></div>${top&&top.length?`<div class="chips">${top.map(([e,c])=>`<span>${esc(emo(e))} ${fmt(c)}</span>`).join('')}</div>`:''}`;
+  return exp(`rk:${id}`,head,body,me?'me':'')};
+ const rowsHtml=list.map(row);
+ $('board').innerHTML=`<div class="board"><div class="layer">${rowsHtml.slice(0,k).join('')}</div><div class="edge"><svg viewBox="0 0 400 18" preserveAspectRatio="none" aria-hidden="true"><path d="M0,0H400V6C370,17 340,4 300,10S230,17 190,9 120,2 85,10 30,16 0,8Z"/></svg></div><div class="rest">${rowsHtml.slice(k).join('')}</div></div>`;
+}
+
 // ---------- Нагороди ----------
-/** Порядок і вигляд нагород; хто їх має, вирішує сервер (src/stats.ts, currentAwards). */
+/** Порядок і вигляд нагород; хто їх має, вирішує сервер (src/stats.ts — currentAwards, src/scan.ts — scan). */
 const AWARDS=[
  {id:'left',name:'Лівнути з бесіди',emo:'🚪',c:['#f3efff','#b9adff','#8b79f4']},
+ {id:'prodigal',name:'Блудний вершок',emo:'🪃',c:['#fff3e6','#f7b77a','#d9803a']},
  {id:'fire',name:'Вогники від усіх',emo:'🔥',c:['#fff4e0','#ffb466','#ee7a2b']},
- {id:'silent',name:'Не писати тиждень',emo:'🤐',c:['#f2fbff','#bfe1f3','#86bcdc']}];
+ {id:'silent',name:'Не писати тиждень',emo:'🤐',c:['#f2fbff','#bfe1f3','#86bcdc']},
+ {id:'night',name:'Нічна зміна',emo:'🦉',c:['#eef0ff','#a9b2f0','#6c76c9']},
+ {id:'mono',name:'Монолог',emo:'🎤',c:['#fff0f5','#ffadc8','#e86a98']},
+ {id:'void',name:'Голос у порожнечу',emo:'🫥',c:['#f6f6f6','#cfd3d8','#9aa1aa']},
+ {id:'self',name:'Сам собі вершок',emo:'🪞',c:['#f0fbff','#a8e2f2','#58b7d3']},
+ {id:'ghost',name:'Привид',emo:'👻',c:['#f7f4ff','#d6cdf5','#a89ad9']},
+ {id:'necro',name:'Некромант',emo:'🧟',c:['#f0fbe9','#b5e39b','#73b955']}];
+const AW=Object.fromEntries(AWARDS.map(a=>[a.id,a]));
 const MAX_HOLDERS=30;
 const awDate=t=>{const d=new Date(t*1000),y=d.getFullYear();return `${d.getDate()} ${MONTHS[d.getMonth()]}${y!==new Date().getFullYear()?' '+y:''}`};
-/** Які нагороди розгорнуто; за замовчуванням усі згорнуті, стан живе, поки відкрита апка. */
-const awOpen=new Set();
+const badge=(a,off)=>`<span class="badge${off?' off':''}" style="--b0:${a.c[0]};--b1:${a.c[1]};--b2:${a.c[2]}" aria-hidden="true">${a.emo}</span>`;
 function renderAwards(){
  const A=DATA.awards||{},me=DATA.user.id;
  const row=([id,name,t])=>{const mine=id===me;
-  return `<div class="row${mine?' mine':''}"><span class="lead"><span class="ava sm display">${esc((String(name).trim()[0]||'?').toUpperCase())}</span></span><div class="body"><div class="nm"><span style="${mine?'font-weight:700':''}">${esc(name)}${mine?' · ви':''}</span><span class="dt">${awDate(t)}</span></div></div></div>`};
+  return `<div class="row${mine?' mine':''}"><span class="lead"><span class="ava sm display">${initial(name)}</span></span><div class="body"><div class="nm"><span style="${mine?'font-weight:700':''}">${esc(name)}${mine?' · ви':''}</span><span class="dt">${awDate(t)}</span></div></div></div>`};
  $('tab-aw').innerHTML=AWARDS.map(a=>{const list=A[a.id]||[],n=list.length;
+  const head=`${badge(a,!n)}<p class="display">${esc(a.name)}</p>`;
+  if(!n)return `<div class="card award"><div class="exp-head row">${head}<span class="aw-n zero display">0</span></div></div>`;
   const more=n>MAX_HOLDERS?`<p class="empty">і ще ${fmt(n-MAX_HOLDERS)}</p>`:'';
-  const head=`<span class="badge${n?'':' off'}" style="--b0:${a.c[0]};--b1:${a.c[1]};--b2:${a.c[2]}" aria-hidden="true">${a.emo}</span><p class="display">${esc(a.name)}</p>`;
-  if(!n)return `<div class="card award"><div class="aw-head">${head}<span class="aw-n zero display">0</span></div></div>`;
-  const open=awOpen.has(a.id);
-  return `<div class="card award${open?' open':''}" data-aw="${a.id}"><button class="aw-head" aria-expanded="${open}" aria-controls="aw-${a.id}">${head}<span class="aw-n display" data-n="${n}" data-num>0</span><svg class="aw-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="aw-body" id="aw-${a.id}"><div><div class="aw-list">${list.slice(0,MAX_HOLDERS).map(row).join('')}${more}</div></div></div></div>`}).join('');
+  return exp(`aw:${a.id}`,`${head}<span class="aw-n display" data-n="${n}" data-num>0</span>`,`<div class="aw-list">${list.slice(0,MAX_HOLDERS).map(row).join('')}${more}</div>`,'card award')}).join('');
  $('tab-aw').querySelectorAll('.aw-n[data-n]').forEach(el=>setNum(el,Number(el.dataset.n)));
 }
-$('tab-aw').addEventListener('click',e=>{const b=e.target.closest('button.aw-head');if(!b)return;hap.sel();const c=b.closest('.award'),id=c.dataset.aw,open=!c.classList.contains('open');
- c.classList.toggle('open',open);b.setAttribute('aria-expanded',open);open?awOpen.add(id):awOpen.delete(id)});
+/** Мої нагороди в профілі: отримані — кольорові з датою, решта — сірі. */
+function renderMyAwards(){
+ const A=DATA.awards||{},me=DATA.user.id;
+ const mine=AWARDS.map(a=>[a,(A[a.id]||[]).find(h=>h[0]===me)]).sort((x,y)=>(y[1]?1:0)-(x[1]?1:0));
+ $('myAw').innerHTML=mine.map(([a,h])=>`<div class="card mb${h?'':' off'}">${badge(a,!h)}<p>${esc(a.name)}${h?`<br><span class="muted">${awDate(h[2])}</span>`:''}</p></div>`).join('');
+}
 
-/** Вкладки й їхні розділи. На «Нагородах» періодів немає — нагороди за весь час. */
-const SEC={me:'tab-me',ch:'tab-ch',aw:'tab-aw'};
-/** Після зміни періоду чи показника: видима вкладка плавно переходить до нових значень (без повторної появи). */
-function refresh(){render();play($(SEC[cur]),0,false)}
+/** Розділ, який зараз на екрані. */
+const SEC={ch:'tab-ch',aw:'tab-aw'};
+const shown=()=>page==='me'?$('tab-me'):$(SEC[cur]);
+/** Після зміни періоду чи показника: видимий розділ плавно переходить до нових значень (без повторної появи). */
+function refresh(){render();play(shown(),0,false)}
+function setPeriod(v){period=v;pick=null;$('periods').$set(v);$('mePeriods').$set(v);const c=$('c2');if(c.$hide){c.$sel=null;c.$hide()}refresh()}
 
 // ---------- Навігація ----------
 function tab(t){cur=t;$('tabs').$set(t);
  for(const [k,id] of Object.entries(SEC))$(id).classList.toggle('hidden',k!==t);
  $('periods').classList.toggle('hidden',t==='aw');
  placeAll();enter($(SEC[t]))}
-function view(v){const set=v==='set';if(tg){set?tg.BackButton.show():tg.BackButton.hide()}
- $('nav').classList.toggle('hidden',set);$('gear').classList.toggle('hidden',set||!DATA.user.admin||DEMO);$('tab-set').classList.toggle('hidden',!set);
- drips($('drips'),true);
- if(set){Object.values(SEC).forEach(id=>$(id).classList.add('hidden'));enter($('tab-set'))}else{if($('nav').dataset.shown!=='1'){$('nav').dataset.shown='1';enterNav()}tab(cur)}}
+/** main — вкладки групи й нагород; me — своя статистика; set — налаштування. */
+function view(v){page=v;const main=v==='main';
+ if(tg){main?tg.BackButton.hide():tg.BackButton.show()}
+ $('nav').classList.toggle('hidden',!main);$('gear').classList.toggle('hidden',!main||!DATA.user.admin||DEMO);$('meBtn').classList.toggle('hidden',v!=='main');
+ $('tab-set').classList.toggle('hidden',v!=='set');$('tab-me').classList.toggle('hidden',v!=='me');
+ drips($('drips'),main);
+ if(!main){Object.values(SEC).forEach(id=>$(id).classList.add('hidden'));scrollTo(0,0);placeAll();enter($(v==='me'?'tab-me':'tab-set'));return}
+ if($('nav').dataset.shown!=='1'){$('nav').dataset.shown='1';enterNav()}tab(cur)}
 /** Перемикачі з'являються тим самим рухом, що й блоки, на крок раніше за вміст. */
-function enterNav(){const n=$('nav');[...n.children].forEach((c,i)=>c.style.setProperty('--d',0));if(!RM){n.classList.remove('enter');void n.offsetWidth;n.classList.add('enter')}}
+function enterNav(){const n=$('nav');[...n.children].forEach(c=>c.style.setProperty('--d',0));if(!RM){n.classList.remove('enter');void n.offsetWidth;n.classList.add('enter')}}
 function sheet(title,html,btn){$('sTitle').textContent=title;$('sBody').innerHTML=html;$('sClose').textContent=btn||'Зрозуміло';$('overlay').classList.add('open')}
 const sheetOpen=()=>$('overlay').classList.contains('open');
 const closeSheet=()=>$('overlay').classList.remove('open');
+/** Фото з Telegram, якщо воно є; інакше — перша літера імені. */
+function avatar(el){const u=tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user,url=u&&u.photo_url;
+ el.innerHTML=initial(DATA.user.name);
+ if(url){const im=new Image();im.alt='';im.onload=()=>el.appendChild(im);im.src=url}}
 
-// ---------- «Ваш рік у Вершках» ----------
-/** Відкритий підсумок: картки і заголовок для картинки в сторіс. */
-let WRAP=[],WRAP_TITLE='',si=0;
-const units=(n,...f)=>`${fmt(n)} ${plural(n,...f)}`;
-function buildWrap(w){
- const s=[{lbl:`Ваш ${w.year} у Вершках`,big:w.msgs,sub:plural(w.msgs,'повідомлення','повідомлення','повідомлень')+' за рік',num:true}];
- if(w.month)s.push({lbl:'Найактивніший місяць',big:w.month[0],sub:`${fmt(w.month[1])} ${plural(w.month[1],'повідомлення','повідомлення','повідомлень')}`});
- if(w.reaction)s.push({lbl:'Реакція року',big:emo(w.reaction[0]),sub:`${fmt(w.reaction[1])} ${plural(w.reaction[1],'раз','рази','разів')}`});
- s.push({lbl:'Ваше місце',big:w.rank,sub:`з ${w.of} ${plural(w.of,'учасника','учасників','учасників')} за реакціями`,num:true,rank:w.rank});
- return s.map((x,i)=>({...x,...SLIDES[i%SLIDES.length]}));
-}
-/** Рік групи — для всіх учасників, навіть без власних повідомлень. */
+// ---------- Підсумок року групи ----------
+/** Картки року: html, тривалість (с), кольори. Вміст кожної картки з'являється по черзі (.rv з --i). */
+let WRAP=[],si=0;
+const dayDate=d=>{const t=new Date(d*86400000);return `${t.getUTCDate()} ${MONTHS_GEN[t.getUTCMonth()]}`};
+const postUrl=p=>{const bare=-Number(DATA.groupId)-1e12;return `https://t.me/c/${bare}/${p.topic&&p.topic!==1?p.topic+'/':''}${p.id}`};
+const topicName=id=>{const t=(DATA.periods.all.group.topics||[]).find(x=>x[0]===id);return t?t[1]:null};
+const ARROW='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8"/></svg>';
 function buildGroupWrap(g){
- const s=[{lbl:`${g.year} у Вершках`,big:g.msgs,sub:plural(g.msgs,'повідомлення','повідомлення','повідомлень')+' у групі за рік',num:true}];
- if(g.month)s.push({lbl:'Найактивніший місяць',big:g.month[0],sub:units(g.month[1],'повідомлення','повідомлення','повідомлень')});
- if(g.reaction)s.push({lbl:'Реакція року',big:emo(g.reaction[0]),sub:`${units(g.reaction[1],'раз','рази','разів')}`});
- if(g.top)s.push({lbl:'Найбільше реакцій',big:g.top[0],sub:units(g.top[1],'реакція','реакції','реакцій')+' за рік'});
- s.push({lbl:'Писали в групі',big:g.members,sub:plural(g.members,'учасник','учасники','учасників')+' цього року',num:true});
- return s.map((x,i)=>({...x,...SLIDES[i%SLIDES.length]}));
+ const C=[];
+ const rv=(i,html,rs)=>`<div class="rv" style="--i:${i}${rs?`;--rs:${rs}ms`:''}">${html}</div>`;
+ const num=(n,f)=>`<span data-c="${n}"${f?` data-f="${f}"`:''}>0</span>`;
+ const W=Math.min(innerWidth,480)-44,bigFs=len=>Math.max(40,Math.min(76,Math.floor(W/(len*0.66))));
+ const head=(lbl,big,sub,isNum)=>{const len=isNum?fmt(big).length:[...String(big)].length;
+  return rv(0,`<p class="lbl">${esc(lbl)}</p>`)+rv(1,`<p class="big" style="font-size:${bigFs(len)}px">${isNum?num(big):esc(big)}</p>`)+(sub?rv(2,`<p class="sub">${esc(sub)}</p>`):'')};
+ /** Топ: з'являється з останнього місця до першого. */
+ const top=(title,list,forms,f)=>{if(!list.length)return;const n=list.length,rs=650;
+  C.push({dur:2.6+n*rs/1000,h:rv(0,`<p class="h">${esc(title)}</p>`)+`<div class="slist">${list.map(([id,v],i)=>rv(1+n-1-i,`<div class="si${i?'':' first'}"><span class="rk">${dollop(i+1,40)}</span><p class="n">${esc(nameOf(id))}${id===DATA.user.id?' · ви':''}</p><b>${f==='avg'?avgText(v):fmt(v)}</b></div>`,rs)).join('')}</div>`+(forms?rv(n+1,`<p class="sub">${esc(forms)}</p>`,rs):'')})};
+
+ C.push({dur:5,h:head(`${g.year} у Вершках`,g.msgs,plural(g.msgs,'повідомлення','повідомлення','повідомлень'),true)});
+
+ const boxes=[[g.reacts,plural(g.reacts,'реакція','реакції','реакцій')],[g.members,plural(g.members,'учасник писав','учасники писали','учасників писали')],[g.days,plural(g.days,'день з повідомленнями','дні з повідомленнями','днів з повідомленнями')],[Math.round(g.msgs/Math.max(1,g.days)),'повідомлень на день']];
+ C.push({dur:6,h:rv(0,'<p class="h">Рік у цифрах</p>')+`<div class="sgrid">${boxes.map(([v,l],i)=>rv(1+i,`<div class="sbox"><p class="v">${num(v)}</p><p class="l">${esc(l)}</p></div>`,450)).join('')}</div>`});
+
+ if(g.month){const mx=Math.max(1,...g.months),best=g.months.indexOf(mx);
+  C.push({dur:6.5,h:head('Найактивніший місяць',g.month[0],units(g.month[1],'повідомлення','повідомлення','повідомлень'))+rv(3,`<div class="mbars">${g.months.map((v,i)=>`<div class="c${i===best?' best':''}"><i style="height:${Math.max(2,v/mx*100)}%;animation-delay:${1540+i*70}ms"></i><span>${MONTHS[i]}</span></div>`).join('')}</div>`)})}
+
+ if(g.day){let h=head('Найактивніший день',dayDate(g.day[0]),units(g.day[1],'повідомлення','повідомлення','повідомлень'));
+  if(g.hours){const mx=Math.max(1,...g.hours),best=g.hours.indexOf(mx);
+   h+=rv(3,`<p class="lbl" style="margin-top:14px">Найактивніша година — ${best}:00</p>`)+rv(4,`<div class="mbars" style="height:120px;gap:2px">${g.hours.map((v,i)=>`<div class="c${i===best?' best':''}"><i style="height:${Math.max(2,v/mx*100)}%;animation-delay:${1920+i*35}ms"></i><span>${i%6?'':i}</span></div>`).join('')}</div>`)}
+  C.push({dur:g.hours?7:5,h})}
+
+ top('Найбільше писали',g.topMsgs,null);
+ top('Найбільше реакцій отримали',g.topRecv,null);
+ top('Найбільше реакцій поставили',g.topGiven,null);
+
+ if(g.reactions&&g.reactions.length){const n=g.reactions.length;
+  C.push({dur:2.6+n*.55,h:rv(0,'<p class="h">Реакції року</p>')+`<div class="remo">${g.reactions.map(([e,v],i)=>rv(1+n-1-i,`<span><i style="font-size:${i?34:72}px">${esc(emo(e))}</i>${fmt(v)}</span>`,550)).join('')}</div>`})}
+
+ if(g.posts&&g.posts.length){const P=g.posts.slice(0,5),n=P.length;
+  C.push({dur:3+n*.8,h:rv(0,'<p class="h">Найзалайканіші повідомлення</p>')+`<div class="slist">${P.map((p,i)=>{const t=new Date(p.date*1000),tn=p.topic?topicName(p.topic):null;
+   return rv(1+n-1-i,`<button class="post${i?'':' first'}" data-url="${esc(postUrl(p))}"><span class="rk">${dollop(i+1,40)}</span><div class="n"><p>${esc(nameOf(p.author))}</p><small>${t.getDate()} ${MONTHS_GEN[t.getMonth()]}${tn?` · ${esc(tn)}`:''}</small><div class="rx">${p.reactions.map(([e,c])=>`<span>${esc(emo(e))} ${fmt(c)}</span>`).join('')}</div></div><b>${fmt(p.n)}</b>${ARROW}</button>`,700)}).join('')}</div>`})}
+
+ if(DATA.forum&&g.topics&&g.topics.length){const T=g.topics.slice(0,5),n=T.length;
+  C.push({dur:2.6+n*.6,h:rv(0,'<p class="h">Теми року</p>')+`<div class="slist">${T.map(([id,name,v,color],i)=>rv(1+n-1-i,`<div class="si${i?'':' first'}"><span class="rk">${topicIcon(id,color)}</span><p class="n">${esc(name)}</p><b>${fmt(v)}</b></div>`,600)).join('')}</div>`})}
+
+ const R=g.records||{},rec=[];
+ if(R.mono)rec.push([AW.mono,R.mono[0],units(R.mono[1],'повідомлення поспіль','повідомлення поспіль','повідомлень поспіль')]);
+ if(R.night)rec.push([AW.night,R.night[0],units(R.night[1],'повідомлення з 2:00 до 5:00','повідомлення з 2:00 до 5:00','повідомлень з 2:00 до 5:00')]);
+ if(R.necro)rec.push([AW.necro,R.necro[0],units(R.necro[1],'раз розбудив чат','рази розбудив чат','разів розбудив чат')]);
+ if(g.topAvg&&g.topAvg.length)rec.push([{emo:'⭐',c:['#fffbe6','#ffe27a','#f2b81c']},g.topAvg[0][0],`${avgText(g.topAvg[0][1])} реакції на повідомлення`]);
+ if(rec.length)C.push({dur:2.6+rec.length*.7,h:rv(0,'<p class="h">Рекорди року</p>')+`<div class="slist">${rec.map(([a,id,l],i)=>rv(1+i,`<div class="sbadge">${badge(a)}<p>${esc(nameOf(id))}<small>${esc(l)}</small></p></div>`,650)).join('')}</div>`});
+
+ const aw=(g.awards||[]).filter(([,h])=>h.length);
+ if(aw.length){const n=Math.min(aw.length,6);
+  C.push({dur:2.6+n*.6,h:rv(0,'<p class="h">Нагороди року</p>')+`<div class="slist">${aw.slice(0,6).map(([id,h],i)=>{const names=h.slice(0,3).map(([u])=>nameOf(u)).join(', ')+(h.length>3?` +${h.length-3}`:'');
+   return rv(1+i,`<div class="sbadge">${badge(AW[id])}<p>${esc(AW[id].name)}<small>${esc(names)}</small></p></div>`,550)}).join('')}</div>`})}
+
+ const w=DATA.wrap;
+ if(w){const bx=[[w.msgs,plural(w.msgs,'повідомлення','повідомлення','повідомлень')],[w.reacts,'реакцій отримали'],[w.given,'реакцій поставили'],[w.rank,`місце з ${w.of}`]];
+  C.push({dur:6,h:rv(0,'<p class="h">А ви</p>')+`<div class="sgrid">${bx.map(([v,l],i)=>rv(1+i,`<div class="sbox"><p class="v">${num(v)}</p><p class="l">${esc(l)}</p></div>`,450)).join('')}</div>`+(w.reaction?rv(5,`<p class="sub" style="margin-top:6px">${esc(emo(w.reaction[0]))} ${units(w.reaction[1],'раз','рази','разів')}</p>`,450):'')})}
+ return C.map((x,i)=>({...x,...SLIDES[i%SLIDES.length]}));
 }
-/** Особистий підсумок, якщо ви писали цього року; інакше — рік групи. */
-const wrapKind=()=>DATA.wrap?'me':DATA.groupWrap?'group':null;
 // Частинки в сторіс: [left %, top %, розмір, вид]; spr0…spr4 — посипка різних кольорів.
 const PARTS=[[7,13,46,'berry'],[76,16,40,'spr0'],[47,29,30,'sparkle'],[85,47,48,'berry'],[3,60,40,'spr1'],[60,70,36,'spr2'],[79,84,36,'sparkle'],[22,88,40,'spr3'],[30,21,34,'spr4'],[66,39,26,'sparkle'],[12,40,28,'sparkle'],[52,90,30,'spr1']];
 function bubbles(){$('bubbles').innerHTML=PARTS.map(([l,t,s,k],i)=>{
@@ -745,50 +964,55 @@ function bubbles(){$('bubbles').innerHTML=PARTS.map(([l,t,s,k],i)=>{
  const dur=kind==='berry'?2.2+(i%3)*.4:kind==='sparkle'?1.6+(i%3)*.5:5+(i%4)*1.4;
  const extra=sp?`;background-position-x:${Number(k[3])*25}%;animation-direction:${i%2?'reverse':'normal'}`:'';
  return `<span class="fl" style="left:${l}%;top:${t}%;--t:${6+(i%4)*2}s;--x:${(i%2?1:-1)*(12+i*3)}px;animation-delay:-${i*1.7}s"><i class="pt ${kind}" style="width:${s}px;height:${s}px;--dur:${dur}s;--dl:-${(i*.77).toFixed(2)}s${extra}"></i></span>`}).join('')}
-function story(i){si=i;const w=WRAP[i],st=$('story');st.style.setProperty('--sbg',w.bg);st.style.setProperty('--fg',w.fg);st.classList.remove('paused');
+function story(i){si=i;const w=WRAP[i],st=$('story');
+ for(const k of ['sbg','fg','pane','pane2'])st.style.setProperty('--'+k,w[k==='sbg'?'bg':k]);
+ st.style.setProperty('--dur',w.dur+'s');st.classList.remove('paused');
  $('sBars').innerHTML=WRAP.map((_,j)=>`<i class="${j<i?'done':j===i?'cur':''}"><b></b></i>`).join('');
- const big=w.num?'0':esc(w.big);
- // Довгі слова (назва місяця) зменшуємо так, щоб вони вміщалися в один рядок.
- const len=w.num?String(fmt(w.big)).length:[...String(w.big)].length;
- const fs=Math.max(40,Math.min(76,Math.floor((st.clientWidth-48)/(len*0.66))));
- $('storyBody').innerHTML=`<p class="lbl" style="--d:0">${esc(w.lbl)}</p><p class="big" style="font-size:${fs}px;--d:1">${w.rank&&w.rank<=3?`<span style="display:inline-flex;align-items:center;gap:14px"><span id="sNum">${big}</span>${dollop(w.rank,112,false)}</span>`:`<span id="sNum">${big}</span>`}</p><p class="sub" style="--d:2">${esc(w.sub)}</p>`;
- if(w.num){const el=$('sNum');setNum(el,Number(w.big));count(el,0,RM?0:STEP+90)}
+ const body=$('storyBody');body.innerHTML=w.h;
+ body.querySelectorAll('[data-c]').forEach(el=>{const r=el.closest('.rv'),k=r?parseFloat(r.style.getPropertyValue('--i'))||0:0,rs=r&&parseFloat(r.style.getPropertyValue('--rs'))||380;
+  setNum(el,Number(el.dataset.c));count(el,0,RM?0:k*rs+300,900)});
  $('storyFoot').classList.toggle('hidden',i!==WRAP.length-1);
  const b=$('sBars').querySelector('i.cur b');if(b&&i<WRAP.length-1)b.addEventListener('animationend',()=>{if(si===i&&!$('story').classList.contains('hidden'))story(i+1)},{once:true});
 }
-function openStory(kind){
- const me=kind==='me',w=me?DATA.wrap:DATA.groupWrap;if(!w)return;
- WRAP=me?buildWrap(w):buildGroupWrap(w);WRAP_TITLE=me?`Мій ${w.year} у Вершках`:`${w.year} у Вершках`;
+function openStory(){
+ const g=DATA.groupWrap;if(!g)return;WRAP=buildGroupWrap(g);
  $('story').classList.remove('hidden');document.body.style.overflow='hidden';drips($('storyDrips'));bubbles();if(tg)tg.BackButton.show();story(0)}
-function closeStory(){$('story').classList.add('hidden');document.body.style.overflow='';view(cur)}
+function closeStory(){$('story').classList.add('hidden');document.body.style.overflow='';view(page)}
 let downAt=0;
 $('story').addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;downAt=Date.now();$('story').classList.add('paused')});
 $('story').addEventListener('pointerup',e=>{if(e.target.closest('button')||!downAt)return;$('story').classList.remove('paused');const tapped=Date.now()-downAt<250;downAt=0;if(!tapped)return;
  const r=$('story').getBoundingClientRect();hap.sel();if(e.clientX-r.left<r.width/3){if(si>0)story(si-1)}else if(si<WRAP.length-1)story(si+1)});
 $('story').addEventListener('pointercancel',()=>{downAt=0;$('story').classList.remove('paused')});
+/** Повідомлення з картки відкривається в групі. */
+$('storyBody').addEventListener('click',e=>{const b=e.target.closest('.post');if(!b)return;hap.tap();const u=b.dataset.url;
+ if(tg&&tg.openTelegramLink)tg.openTelegramLink(u);else window.open(u,'_blank','noopener')});
 onTap($('storyX'),closeStory);onTap($('storyDone'),closeStory);
-onTap($('wrapBtn'),()=>openStory(wrapKind()));onTap($('wrapBtnG'),()=>openStory('group'));
+onTap($('wrapBtnG'),openStory);
 
-/** Картинка 1080×1920 для сторіс: шоколадний фон, кремова шапка з краплями й логотипом, усі картки року. */
+/** Картинка 1080×1920 для сторіс: шоколадний фон, кремова шапка з краплями й логотипом, головні числа року групи. */
 const HERO=new Image();HERO.src='sprites/hero.webp';
 async function storyImage(){
+ const g=DATA.groupWrap;
  const [band,logo]=await Promise.all([picture('sprites/header.webp'),picture('sprites/logo.webp')].map(p=>p.catch(()=>null)));
  try{await HERO.decode()}catch(e){}
  const W=1080,H=1920,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
- const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#6b3a22');g.addColorStop(1,'#1f0f06');x.fillStyle=g;x.fillRect(0,0,W,H);
+ const gr=x.createLinearGradient(0,0,0,H);gr.addColorStop(0,'#6b3a22');gr.addColorStop(1,'#1f0f06');x.fillStyle=gr;x.fillRect(0,0,W,H);
  for(const [bx,by,br,a] of [[900,620,230,.06],[150,1330,300,.05],[930,1700,170,.07]]){x.beginPath();x.arc(bx,by,br,0,Math.PI*2);x.fillStyle=`rgba(255,240,220,${a})`;x.fill()}
  // Шапка: колір рівної грані + край з краплями (одна картинка на всю ширину, 480 px → 1080).
- const cream=css('--cream')||'#fff1d5',k=W/480,top=250;x.fillStyle=cream;x.fillRect(0,0,W,top);
- if(band)x.drawImage(band,0,top-21*k,W,band.height/band.width*W);
+ const cream=css('--cream')||'#fff1d5',k=W/480,topY=250;x.fillStyle=cream;x.fillRect(0,0,W,topY-8*k);
+ if(band)x.drawImage(band,0,topY-21*k,W,band.height/band.width*W);
  if(logo)x.drawImage(logo,72,70,logo.width/logo.height*92,92);
  if(HERO.naturalWidth)x.drawImage(HERO,W-300,0,282,282);
  const font='ui-rounded,"SF Pro Rounded","Segoe UI",Roboto,sans-serif';
- x.fillStyle='#3a2214';x.globalAlpha=.7;x.font=`700 40px ${font}`;x.fillText(WRAP_TITLE,84,214);x.globalAlpha=1;
- let y=560;
- for(const w of WRAP){
-  x.fillStyle='#ffe9c9';x.globalAlpha=.75;x.font=`500 40px ${font}`;x.fillText(w===WRAP[0]?'За рік':w.lbl,90,y);x.globalAlpha=1;
-  x.fillStyle='#ffb453';x.font=`800 128px ${font}`;x.fillText(w.num?fmt(w.big):String(w.big),90,y+135,900);
-  x.fillStyle='#ffe9c9';x.font=`500 40px ${font}`;x.fillText(w.sub,90,y+200,900);y+=320;
+ x.fillStyle='#3a2214';x.globalAlpha=.7;x.font=`700 40px ${font}`;x.fillText(`${g.year} у Вершках`,84,214);x.globalAlpha=1;
+ const lines=[['Повідомлень',fmt(g.msgs)],['Реакцій',fmt(g.reacts)]];
+ if(g.month)lines.push(['Найактивніший місяць',g.month[0]]);
+ if(g.topRecv&&g.topRecv[0])lines.push(['Найбільше реакцій',nameOf(g.topRecv[0][0])]);
+ else if(g.reaction)lines.push(['Реакція року',emo(g.reaction[0])]);
+ let y=520;
+ for(const [l,v] of lines){
+  x.fillStyle='#ffe9c9';x.globalAlpha=.75;x.font=`500 40px ${font}`;x.fillText(l,90,y);x.globalAlpha=1;
+  x.fillStyle='#ffb453';x.font=`800 128px ${font}`;x.fillText(String(v),90,y+140,900);y+=320;
  }
  x.fillStyle='#ffe9c9';x.globalAlpha=.55;x.font=`600 34px ${font}`;x.textAlign='center';x.fillText('@vershkybot',W/2,1840);x.globalAlpha=1;
  return new Promise(r=>c.toBlob(r,'image/jpeg',0.9));
@@ -799,7 +1023,6 @@ onTap($('shareBtn'),async()=>{
   if(!res.ok)throw new Error(res.status);const {url}=await res.json();tg.shareToStory(url);}
  catch(e){tg&&tg.showAlert('Не вдалося підготувати картинку. Спробуйте пізніше.')}
  finally{b.disabled=false;b.textContent='Поділитися в сторіс'}});
-
 // ---------- Імпорт історії ----------
 let PARSED=null;
 const monthYear=t=>{const d=new Date(t*1000);return `${MONTHS[d.getMonth()]} ${d.getFullYear()}`};
@@ -831,7 +1054,7 @@ $('file').onchange=async()=>{
 onTap($('authorsRow'),()=>{const h=$('authors').classList.toggle('hidden');$('chev').textContent=h?'›':'⌄'},'sel');
 onTap($('cancelBtn'),resetImport);
 onTap($('importBtn'),async()=>{
- if($('importBtn').textContent==='Готово'){resetImport();view(cur);return}
+ if($('importBtn').textContent==='Готово'){resetImport();view('main');return}
  const parts=[...(await importer()).chunks(PARSED)],total=PARSED.messages.length;let done=0,added=0;
  $('importBtn').disabled=true;$('cancelBtn').classList.add('hidden');$('progress').classList.remove('hidden');$('pLabel').textContent='Імпортуємо…';
  const show=()=>{const p=Math.round(done/total*100);$('pBar').style.width=p+'%';$('pNum').textContent=p+'%'};show();
@@ -851,12 +1074,14 @@ onTap($('importBtn'),async()=>{
 // ---------- Запуск ----------
 onTap($('sClose'),closeSheet);
 $('overlay').onclick=e=>{if(e.target.id==='overlay')closeSheet()};
-seg($('periods'),v=>{period=v;refresh()});
+seg($('periods'),setPeriod);seg($('mePeriods'),setPeriod);
 seg($('tabs'),v=>tab(v));
+seg($('rankBy'),v=>{rankBy=v;renderBoard(DATA.periods[period].group);play($('board'),0,true)});
 document.querySelectorAll('.seg[data-for]').forEach(s=>seg(s,v=>{metric[s.dataset.for]=v;refresh()}));
-onTap($('gear'),()=>view('set'));onTap($('back'),()=>view(cur));
+onTap($('gear'),()=>view('set'));onTap($('back'),()=>view('main'));
+onTap($('meBtn'),()=>view('me'));onTap($('meBack'),()=>view('main'));
 if(tg){
- tg.BackButton.onClick(()=>{hap.tap();if(sheetOpen())closeSheet();else if(!$('story').classList.contains('hidden'))closeStory();else view(cur)});
+ tg.BackButton.onClick(()=>{hap.tap();if(sheetOpen())closeSheet();else if(!$('story').classList.contains('hidden'))closeStory();else view('main')});
  tg.onEvent('themeChanged',()=>{applyTheme();if(DATA)render()});
 }
 
@@ -866,18 +1091,16 @@ async function fetchStats(){
  DATA=await res.json();
 }
 function applyStats(){
- $('meName').textContent=DATA.user.name;$('ava').textContent=(DATA.user.name.trim()[0]||'?').toUpperCase();
- // Підсумок року: на «Моя» — ваш (або групи, якщо ви ще не писали), на «Група» — групи.
- const kind=wrapKind(),gw=DATA.groupWrap;
- if(kind){$('wrapLabel').textContent=kind==='me'?`Ваш ${DATA.wrap.year} у Вершках`:`${gw.year} у Вершках`;if(!$('wrapIcon').firstChild)$('wrapIcon').innerHTML=dollop(1,40,false)}
+ $('meName').textContent=DATA.user.name;avatar($('ava'));avatar($('meBtn'));
+ const gw=DATA.groupWrap;
  if(gw){$('wrapLabelG').textContent=`${gw.year} у Вершках`;if(!$('wrapIconG').firstChild)$('wrapIconG').innerHTML=dollop(1,40,false)}
- $('wrapBtn').classList.toggle('hidden',!kind);$('wrapBtnG').classList.toggle('hidden',!gw);
+ $('wrapBtnG').classList.toggle('hidden',!gw);
  $('shareBtn').classList.toggle('hidden',DEMO||!(tg&&tg.shareToStory&&tg.isVersionAtLeast&&tg.isVersionAtLeast('7.8')));
- render();renderAwards();
+ render();
 }
-async function reload(){await fetchStats();applyStats();if(!$('tab-set').classList.contains('hidden'))return;refresh()}
+async function reload(){await fetchStats();applyStats();if(page==='set')return;refresh()}
 
-// ---------- Заставка: з-під шапки ллється вершковий струмінь, збоку під'їжджає чашка, вершки лягають спіраллю, потім падає вишня ----------
+// ---------- Заставка: з-під шапки виїжджає насадка кондитерського мішка, з неї видавлюються рубчасті вершки, збоку під'їжджає чашка, вершки лягають спіраллю, потім падає вишня ----------
 // Програється рівно один раз, навіть якщо статистика прийшла раніше; якщо пізніше — чашка чекає з вишнею.
 // SPEED прискорює всю заставку однаково (1 — початкова швидкість).
 const SPEED=1.4,T=ms=>Math.round(ms/SPEED);
@@ -889,6 +1112,8 @@ const POUR={n:64,cols:8,w:224,h:180,ms:T(1900),knots:[[0,0],[7,.09],[54,.87],[57
 const SPLASH={n:30,cols:10,w:224,h:255,ms:T(900)};
 // У пікселях кадру чашки (448 px): верх кадрів pour; крапля на кінці струменя — смуга SW×SH першого кадру від стовпчика SX.
 const CUPPX=448,PTOP=94,SX=92,SW=40,SH=46;
+// Насадка (nozzle.webp, квадрат): ширина на екрані; кінчик — на NZ_TIP px нижче за шапку; NZ_IN — скільки вона виїжджає.
+const NZ_W=64,NZ_TIP=46,NZ_IN=T(520),JOINT=6;
 /** Малює кадр f (дробовий) зі спрайтового аркуша на canvas; сусідні кадри плавно змішуються, тож рух рівний на будь-якій частоті екрана. */
 function sheetPlayer(cv,S){
  const cx=cv.getContext('2d'),at=i=>[(i%S.cols)*S.w,Math.floor(i/S.cols)*S.h];
@@ -906,6 +1131,7 @@ function pourFrame(p){
 function playLoader(){
  const box=$('loader'),st=box.querySelector('.st'),stc=box.querySelector('.stc'),sth=box.querySelector('.sth');
  box.style.setProperty('--fall',T(360)+'ms');box.style.setProperty('--hit',T(640)+'ms');
+ box.style.setProperty('--nzw',NZ_W+'px');box.style.setProperty('--nzin',NZ_IN+'ms');box.style.setProperty('--j',JOINT+'px');
  return new Promise(done=>{
   let over=false,sp=null;
   const draw=sheetPlayer(box.querySelector('.pp'),POUR),drawSp=sheetPlayer(box.querySelector('.sp'),SPLASH);
@@ -914,6 +1140,7 @@ function playLoader(){
   // Кадри удару потрібні лише наприкінці, тож заставку через них не затримуємо.
   picture('sprites/splash.webp').then(im=>{sp=im},()=>{});
   const pics=Promise.all(['sprites/cup.webp','sprites/pour.webp','sprites/drop.webp','sprites/drop-shadow.webp'].map(picture)).then(a=>a[1]);
+  picture('sprites/nozzle.webp').catch(()=>{});
   Promise.race([pics,wait(2500).then(()=>null)]).then(im=>{
    // Картинки не встигли завантажитися — не тримаємо статистику заради заставки.
    if(!im)return finish();
@@ -923,16 +1150,18 @@ function playLoader(){
    draw(im,0);
    box.classList.add('ready');
    if(RM){draw(im,POUR.n-1);return finish()}
-   // Відстані на екрані: від низу шапки до верху кадрів (line) — так довго струмінь падає й так довго падає його хвіст.
-   const H=box.offsetHeight,top=$('top').getBoundingClientRect().bottom,line=box.getBoundingClientRect().top+PTOP/CUPPX*H;
-   const Dt=Math.max(0,line-top),D=Dt+SH/CUPPX*H,R=.3;
+   // Відстані на екрані: від кінчика насадки до верху кадрів (line) — так довго струмінь падає й так довго падає його хвіст.
+   const H=box.offsetHeight,bt=box.getBoundingClientRect().top,tip=$('top').getBoundingClientRect().bottom+NZ_TIP,line=bt+PTOP/CUPPX*H;
+   box.style.setProperty('--nzt',(tip-bt).toFixed(1)+'px');
+   const Dt=Math.max(0,line-tip),D=Dt+SH/CUPPX*H,R=.3;
    // Крапля падає, набираючи швидкість (з R від кінцевої), і входить у кадри з тією ж швидкістю, що в першому кадрі.
-   // Чашка рушає, коли струмінь уже видно з-під шапки, і стає рівно трохи раніше, ніж він до неї долітає.
-   const V=POUR.headV*H/POUR.ms,Td=2*D/((1+R)*V),Tt=Dt/(POUR.tailV*H/POUR.ms);
-   box.style.setProperty('--cup',Math.round(Td*.6)+'ms');box.style.setProperty('--cupd',Math.round(Td*.3)+'ms');
-   stc.style.height=Math.ceil(line+20)+'px';
+   // Чашка рушає, коли струмінь уже видно з-під насадки, і стає рівно трохи раніше, ніж він до неї долітає.
+   const V=POUR.headV*H/POUR.ms,Td=2*D/((1+R)*V),Tt=Dt/(POUR.tailV*H/POUR.ms),lead=Math.round(NZ_IN*.75);
+   box.style.setProperty('--cup',Math.round(Td*.6+lead*.5)+'ms');box.style.setProperty('--cupd',Math.round(Td*.3+lead*.5)+'ms');
+   // Стовпчик сягає трохи всередину насадки, щоб між ними не було щілини; низ стовпчика заходить у кадри на JOINT px і там плавно зникає.
+   const full=Dt+6;stc.style.height=(full+JOINT).toFixed(1)+'px';
    // Якщо сторінка у фоні і кадри не йдуть, однаково показуємо статистику.
-   setTimeout(()=>{draw(im,POUR.n-1);finish()},Td+POUR.ms+T(3600));
+   setTimeout(()=>{draw(im,POUR.n-1);finish()},lead+Td+POUR.ms+T(3600));
    const hit=()=>{
     if(over)return;
     if(!sp)return setTimeout(finish,T(220));
@@ -941,24 +1170,25 @@ function playLoader(){
      if(p<1)return requestAnimationFrame(run);setTimeout(finish,T(180))};
     requestAnimationFrame(run)};
    let t0=0,ps=0;
-   // Наливання: кадри pour, а коли спіраль майже готова, верхній кінець струменя падає з-під шапки й доходить до кадрів разом із кадром t3.
+   // Наливання: кадри pour, а коли спіраль майже готова, верхній кінець струменя відривається від насадки й доходить до кадрів разом із кадром t3.
    const pour=now=>{
     if(over)return;
     const e=now-ps,p=Math.min(1,e/POUR.ms);draw(im,pourFrame(p));
     const k=(e-(POUR.t3*POUR.ms-Tt))/Tt;
-    if(k>0)stc.style.height=(Dt*(1-Math.min(1,k))).toFixed(1)+'px';
+    if(k>0)stc.style.height=(Dt*(1-Math.min(1,k))+JOINT).toFixed(1)+'px';
     if(k>=1)box.classList.add('poured');
     if(p<1)return requestAnimationFrame(pour);
     box.classList.add('poured');
     setTimeout(()=>{box.classList.add('drop');box.querySelector('.drp').addEventListener('animationend',hit,{once:true})},T(120))};
-   // Падіння краплі з-під шапки до кадрів; тим часом під'їжджає чашка.
+   // Вершки видавлюються з насадки й падають до кадрів; тим часом під'їжджає чашка.
    const fly=now=>{
     if(over)return;
     t0=t0||now;const e=now-t0;
     if(e<Td){const q=e/Td,s=(2*R*q+(1-R)*q*q)/(1+R);st.style.transform=`translateY(${(-(1-s)*D).toFixed(1)}px)`;return requestAnimationFrame(fly)}
     st.style.transform='';box.classList.add('pour');ps=t0+Td;pour(now)};
    st.style.transform=`translateY(${-D}px)`;
-   setTimeout(()=>{box.classList.add('go');requestAnimationFrame(fly)},T(120));
+   // Спершу виїжджає насадка; вершки з'являються, коли вона майже на місці.
+   setTimeout(()=>{box.classList.add('go');setTimeout(()=>requestAnimationFrame(fly),lead)},T(120));
   },finish);
  });
 }
@@ -982,12 +1212,11 @@ async function start(){
   return showState('<p>Не вдалося завантажити статистику.</p><p class="muted">Перевірте інтернет і відкрийте застосунок знову.</p>');
  }
  $('state').classList.add('hidden');$('nav').classList.remove('hidden');
- // Посилання t.me/vershkybot?startapp=group відкриває вкладку групи, ?startapp=awards — нагороди, ?startapp=wrap — підсумок року.
+ // Посилання t.me/vershkybot?startapp=awards відкриває нагороди, ?startapp=me — свою статистику, ?startapp=wrap — підсумок року.
  const sp=tg?tg.initDataUnsafe&&tg.initDataUnsafe.start_param:qs.get('startapp');
- if(sp==='group')cur='ch';
  if(sp==='awards')cur='aw';
- view('main');
- if(sp==='wrap'&&wrapKind())openStory(wrapKind());
+ view(sp==='me'?'me':'main');
+ if(sp==='wrap'&&DATA.groupWrap)openStory();
 }
 start();
 </script>
