@@ -91,7 +91,7 @@ body.tg .story{position:fixed;inset:0;border-radius:0;margin:0;min-height:0;z-in
   </div>
 
   <div id="nav">
-    <div class="tabs"><button data-t="me" class="on">Моя</button><button data-t="ch">Канал</button></div>
+    <div class="tabs"><button data-t="me" class="on">Моя</button><button data-t="ch">Група</button></div>
     <div class="seg"><button data-p="week">Тиждень</button><button data-p="month" class="on">Місяць</button><button data-p="all">Весь час</button></div>
   </div>
 
@@ -103,34 +103,34 @@ body.tg .story{position:fixed;inset:0;border-radius:0;margin:0;min-height:0;z-in
       <span style="font-size:24px" aria-hidden="true">🏆</span>
     </div>
     <div class="kpis">
-      <div class="kpi" data-info="delta"><p class="l">Дописи</p><p class="v" id="k1"></p><p class="d" id="d1"></p></div>
+      <div class="kpi" data-info="delta"><p class="l">Повідомлення</p><p class="v" id="k1"></p><p class="d" id="d1"></p></div>
       <div class="kpi" data-info="delta"><p class="l">Реакції</p><p class="v" id="k2"></p><p class="d" id="d2"></p></div>
-      <div class="kpi" data-info="delta"><p class="l">На допис</p><p class="v" id="k3"></p><p class="d" id="d3"></p></div>
+      <div class="kpi" data-info="delta"><p class="l">Середнє</p><p class="v" id="k3"></p><p class="d" id="d3"></p></div>
     </div>
     <p class="sec">Активність <button class="i" data-info="act" aria-label="Що показує графік">i</button></p>
-    <div class="legend"><span><span style="width:10px;height:10px;border-radius:2px;background:var(--accent)"></span>Дописи</span><span><span style="width:14px;border-top:2px dotted #f47230"></span>Реакції</span></div>
-    <div style="position:relative;height:180px"><canvas id="c1" role="img" aria-label="Ваші дописи і реакції по періодах"></canvas></div>
+    <div class="legend"><span><span style="width:10px;height:10px;border-radius:2px;background:var(--accent)"></span>Повідомлення</span><span><span style="width:14px;border-top:2px dotted #f47230"></span>Реакції</span></div>
+    <div style="position:relative;height:180px"><canvas id="c1" role="img" aria-label="Ваші повідомлення і реакції по періодах"></canvas></div>
     <p class="sec">Отримані реакції</p>
     <div id="r1"></div>
-    <p class="sec">Найкращий допис</p>
+    <p class="sec">Найкраще повідомлення</p>
     <div class="post boxed" style="border:none;padding:12px 14px"><div style="flex:1;min-width:0"><p style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">«Підсумки зустрічі в п'ятницю»</p><p class="muted" style="font-size:13px">12 гру</p></div><span class="num" style="font-weight:600" id="best"></span></div>
   </section>
 
   <section id="tab-ch" class="hidden">
     <div class="kpis" style="margin-top:0">
-      <div class="kpi" data-info="delta"><p class="l">Дописи</p><p class="v" id="ck1"></p><p class="d" id="cd1"></p></div>
+      <div class="kpi" data-info="delta"><p class="l">Повідомлення</p><p class="v" id="ck1"></p><p class="d" id="cd1"></p></div>
       <div class="kpi" data-info="delta"><p class="l">Реакції</p><p class="v" id="ck2"></p><p class="d" id="cd2"></p></div>
-      <div class="kpi" data-info="delta"><p class="l">Автори</p><p class="v" id="ck3"></p><p class="d" id="cd3"></p></div>
+      <div class="kpi" data-info="delta"><p class="l">Учасники</p><p class="v" id="ck3"></p><p class="d" id="cd3"></p></div>
     </div>
     <p class="sec">Активність <button class="i" data-info="act" aria-label="Що показує графік">i</button></p>
-    <div class="legend"><span><span style="width:10px;height:10px;border-radius:2px;background:var(--accent)"></span>Дописи</span><span><span style="width:14px;border-top:2px dotted #f47230"></span>Реакції</span></div>
-    <div style="position:relative;height:180px"><canvas id="c2" role="img" aria-label="Дописи і реакції каналу по періодах"></canvas></div>
-    <p class="sec">Рейтинг авторів <button class="i" data-info="rating" aria-label="Як рахується рейтинг">i</button></p>
+    <div class="legend"><span><span style="width:10px;height:10px;border-radius:2px;background:var(--accent)"></span>Повідомлення</span><span><span style="width:14px;border-top:2px dotted #f47230"></span>Реакції</span></div>
+    <div style="position:relative;height:180px"><canvas id="c2" role="img" aria-label="Повідомлення і реакції групи по періодах"></canvas></div>
+    <p class="sec">Рейтинг учасників <button class="i" data-info="rating" aria-label="Як рахується рейтинг">i</button></p>
     <div id="board"></div>
-    <p class="sec">Реакції каналу</p>
+    <p class="sec">Реакції групи</p>
     <div id="r2"></div>
-    <p class="sec">Дні публікацій <button class="i" data-info="days" aria-label="Що показує графік">i</button></p>
-    <div style="position:relative;height:130px"><canvas id="c3" role="img" aria-label="Кількість дописів за днями тижня"></canvas></div>
+    <p class="sec">Активні дні <button class="i" data-info="days" aria-label="Що показує графік">i</button></p>
+    <div style="position:relative;height:130px"><canvas id="c3" role="img" aria-label="Кількість повідомлень за днями тижня"></canvas></div>
   </section>
 
   <section id="tab-set" class="hidden">
@@ -138,19 +138,17 @@ body.tg .story{position:fixed;inset:0;border-radius:0;margin:0;min-height:0;z-in
       <button class="icon-btn" id="back" aria-label="Назад">←</button>
       <p style="font-size:18px;font-weight:600">Налаштування</p>
     </div>
-    <p class="sec">Автори <button class="i" data-info="authors" aria-label="Що таке прив'язка авторів">i</button></p>
-    <div class="list" id="links"></div>
     <p class="sec">Імпорт історії <button class="i" data-info="import" aria-label="Як імпортувати історію">i</button></p>
     <div id="pick"><button class="btn ghost" id="pickBtn">📄 Обрати файл</button></div>
     <div id="preview" class="hidden">
       <div class="list">
-        <div class="kv"><span class="muted">Канал</span><span>Вершки <span class="ok">✓</span></span></div>
+        <div class="kv"><span class="muted">Група</span><span>Вершки суспільства <span class="ok">✓</span></span></div>
         <div class="kv"><span class="muted">Період</span><span class="num">бер 2023 — гру 2026</span></div>
-        <div class="kv"><span class="muted">Дописів</span><span class="num">412</span></div>
-        <div class="kv"><span class="muted">Реакцій</span><span class="num">5 146</span></div>
-        <div class="kv" style="cursor:pointer" id="authorsRow"><span class="muted">Автори</span><span>5 <span class="muted">+ без підпису</span> <span id="chev" class="muted">›</span></span></div>
+        <div class="kv"><span class="muted">Повідомлень</span><span class="num">18 420</span></div>
+        <div class="kv"><span class="muted">Реакцій</span><span class="num">23 510</span></div>
+        <div class="kv" style="cursor:pointer" id="authorsRow"><span class="muted">Учасники</span><span>5 <span id="chev" class="muted">›</span></span></div>
         <div id="authors" class="hidden"></div>
-        <div class="kv"><span class="muted" style="display:flex;align-items:center;gap:6px">Пропустимо <button class="i" data-info="skip" aria-label="Що пропустимо">i</button></span><span class="num">12</span></div>
+        <div class="kv"><span class="muted" style="display:flex;align-items:center;gap:6px">Пропустимо <button class="i" data-info="skip" aria-label="Що пропустимо">i</button></span><span class="num">20</span></div>
       </div>
       <div id="progress" class="hidden" style="margin-top:14px">
         <div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px"><span id="pLabel">Імпортуємо…</span><span class="num" id="pNum">0%</span></div>
@@ -158,7 +156,7 @@ body.tg .story{position:fixed;inset:0;border-radius:0;margin:0;min-height:0;z-in
       </div>
       <div style="display:flex;gap:8px;margin-top:14px">
         <button class="btn ghost" id="cancelBtn" style="flex:1">Скасувати</button>
-        <button class="btn primary" id="importBtn" style="flex:2">Імпортувати 400</button>
+        <button class="btn primary" id="importBtn" style="flex:2">Імпортувати</button>
       </div>
     </div>
   </section>
@@ -183,13 +181,12 @@ body.tg .story{position:fixed;inset:0;border-radius:0;margin:0;min-height:0;z-in
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script>
 const INFO={
- act:['Активність','<p>Стовпчики — кількість дописів, пунктир — реакції на них.</p><p class="muted" style="margin-top:8px">Тиждень — по днях, місяць — по тижнях, весь час — по місяцях. Реакції записуються на дату допису.</p>'],
- rating:['Рейтинг авторів','<p>Автори впорядковані за кількістю реакцій на їхні дописи за вибраний період.</p><p class="muted" style="margin-top:8px">Автора видно з підпису під дописом. Дописи без підпису зараховуються каналу.</p>'],
- days:['Дні публікацій','<p>Скільки дописів вийшло в кожен день тижня за вибраний період. Найактивніший день виділено.</p>'],
- import:['Імпорт історії','<ol><li>Відкрийте канал у Telegram Desktop на комп\'ютері</li><li>Меню ⋮ → «Експорт історії чату»</li><li>Формат JSON, фото й відео можна вимкнути</li><li>Оберіть тут файл result.json</li></ol><p class="muted">Доступно лише адміністраторам каналу. Повторний імпорт нічого не задвоїть.</p>'],
- delta:['Порівняння','<p>Стрілка під числом — зміна порівняно з попереднім таким самим періодом: тиждень з минулим тижнем, місяць з минулим місяцем.</p><p class="muted" style="margin-top:8px">За «весь час» порівняння немає.</p>'],
- authors:['Автори','<p>Бот бачить автора лише як підпис під дописом. Тут кожен підпис прив\'язано до профілю в Telegram, щоб людина бачила свою статистику у вкладці «Моя».</p><p class="muted" style="margin-top:8px">Більшість підписів прив\'язуються самі: бот порівнює їх з іменами адміністраторів каналу. Решту оберіть вручну.</p>'],
- skip:['Що пропустимо','<p>Дописи, які бот уже записав сам: його дані свіжіші за експорт.</p><p class="muted" style="margin-top:8px">Дописи без підпису автора будуть зараховані каналу.</p>']};
+ act:['Активність','<p>Стовпчики — кількість повідомлень, пунктир — реакції на них.</p><p class="muted" style="margin-top:8px">Тиждень — по днях, місяць — по тижнях, весь час — по місяцях. Реакції записуються на дату повідомлення.</p>'],
+ rating:['Рейтинг учасників','<p>Учасники впорядковані за кількістю реакцій на їхні повідомлення за вибраний період.</p><p class="muted" style="margin-top:8px">Реакції на власні повідомлення не рахуються.</p>'],
+ days:['Активні дні','<p>Скільки повідомлень написали в кожен день тижня за вибраний період. Найактивніший день виділено.</p>'],
+ import:['Імпорт історії','<ol><li>Відкрийте групу в Telegram Desktop на комп\'ютері</li><li>Меню ⋮ → «Експорт історії чату»</li><li>Формат JSON, фото й відео можна вимкнути</li><li>Оберіть тут файл result.json</li></ol><p class="muted">Доступно лише адміністраторам групи. Повторний імпорт нічого не задвоїть.</p>'],
+ delta:['Порівняння','<p>Стрілка під числом — зміна порівняно з попереднім таким самим періодом: тиждень з минулим тижнем, місяць з минулим місяцем.</p><p class="muted" style="margin-top:8px">«Середнє» — скільки реакцій припадає на одне повідомлення. За «весь час» порівняння немає.</p>'],
+ skip:['Що пропустимо','<p>Повідомлення, які бот уже записав сам: його дані свіжіші за експорт.</p>']};
 const D={
  week:{me:{k:[6,84],rank:'1 місце з 5',labels:['Пн','Вт','Ср','Чт','Пт','Сб','Нд'],posts:[1,0,2,1,1,0,1],reacts:[12,0,30,14,20,0,8],r:[['👍',31],['❤️',22],['🔥',17],['😁',9],['⭐',5]],best:31},
   ch:{labels:['Пн','Вт','Ср','Чт','Пт','Сб','Нд'],posts:[3,2,4,3,4,1,1],reacts:[40,25,55,38,52,15,12],r:[['👍',88],['❤️',66],['🔥',43],['😁',25],['⭐',15]],wd:[3,2,4,3,4,1,1],
@@ -224,7 +221,7 @@ const $=id=>document.getElementById(id);
 const fmt=n=>n.toLocaleString('uk-UA');
 const axis={x:{grid:{display:false},ticks:{color:css('--muted'),font:{size:12}}},y:{beginAtZero:true,grid:{color:css('--grid')},ticks:{color:css('--muted'),font:{size:12},precision:0,maxTicksLimit:5}}};
 const combo=id=>new Chart($(id),{data:{labels:[],datasets:[
- {type:'bar',label:'Дописи',data:[],backgroundColor:css('--accent'),borderRadius:4,maxBarThickness:20,yAxisID:'y'},
+ {type:'bar',label:'Повідомлення',data:[],backgroundColor:css('--accent'),borderRadius:4,maxBarThickness:20,yAxisID:'y'},
  {type:'line',label:'Реакції',data:[],borderColor:'#f47230',borderWidth:2,borderDash:[2,3],pointRadius:3,pointBackgroundColor:'#f47230',tension:0.3,yAxisID:'y2'}]},
  options:{animation:false,responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:false}},scales:{...axis,y2:{display:false,beginAtZero:true}}}});
 const c1=combo('c1'),c2=combo('c2');
@@ -252,14 +249,7 @@ function view(v){const set=v==='set';if(tg){set?tg.BackButton.show():tg.BackButt
  if(set){$('tab-me').classList.add('hidden');$('tab-ch').classList.add('hidden')}else tab(cur);}
 function sheet(title,html,btn){$('sTitle').textContent=title;$('sBody').innerHTML=html;$('sClose').textContent=btn||'Зрозуміло';$('overlay').classList.remove('hidden')}
 function info(k){sheet(INFO[k][0],INFO[k][1])}
-const ADMINS=[[ME,'@oleksandr'],['Марія','@maria_k'],['Андрій','@andriy_p'],['Ірина','@iryna'],['Taras S.','@taras_s']];
-const LINKS=[['Марія','@maria_k'],[ME,'@oleksandr'],['Андрій','@andriy_p'],['Ірина','@iryna'],['Тарас',null]];
-function renderLinks(){$('links').innerHTML=LINKS.map(([s,u],i)=>`<div class="kv" style="cursor:pointer" data-li="${i}"><span>${s}</span>${u?`<span class="muted">${u}</span>`:`<button class="link-btn">Прив'язати</button>`}</div>`).join('');
- document.querySelectorAll('[data-li]').forEach(r=>r.onclick=()=>pickFor(+r.dataset.li))}
-function pickFor(i){sheet('«'+LINKS[i][0]+'» — це…',ADMINS.map(([n,u],j)=>`<div class="pick-row" data-a="${j}"><div class="ava" style="width:36px;height:36px;font-size:15px">${n[0]}</div><div style="flex:1"><p>${n}</p><p class="muted" style="font-size:13px">${u}</p></div>${LINKS[i][1]===u?'<span class="ok">✓</span>':''}</div>`).join(''),'Скасувати');
- document.querySelectorAll('[data-a]').forEach(r=>r.onclick=()=>{LINKS[i][1]=ADMINS[+r.dataset.a][1];renderLinks();$('overlay').classList.add('hidden')})}
-renderLinks();
-const WRAP=[['#257de0','Ваш 2026 у Вершках','118','дописів за рік'],['#d9561a','Найактивніший місяць','Листопад','25 дописів'],['#6a4ce2','Реакція року','👍','540 разів'],['#0f7a60','Найкращий допис','48','реакцій на «Підсумки зустрічі в п\'ятницю»'],['#257de0','Ваше місце','2','з 5 авторів за реакціями']];
+const WRAP=[['#257de0','Ваш 2026 у Вершках','4 630','повідомлень за рік'],['#d9561a','Найактивніший місяць','Листопад','612 повідомлень'],['#6a4ce2','Реакція року','👍','540 разів'],['#0f7a60','Найкраще повідомлення','48','реакцій на «Підсумки зустрічі в п\'ятницю»'],['#257de0','Ваше місце','2','з 5 учасників за реакціями']];
 let si=0;
 function story(i){si=i;const w=WRAP[i];$('story').style.background=w[0];
  $('sBars').innerHTML=WRAP.map((_,j)=>`<i class="${j<=i?'on':''}"></i>`).join('');
@@ -279,20 +269,19 @@ document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{document.quer
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
 $('gear').onclick=()=>view('set');$('back').onclick=()=>view(cur);
 if(tg)tg.BackButton.onClick(()=>{if(!$('overlay').classList.contains('hidden'))$('overlay').classList.add('hidden');else if(!$('story').classList.contains('hidden'))closeStory();else view(cur)});
-$('authors').innerHTML=[['Марія',131],['Олександр',118],['Андрій',97],['Ірина',60],['Тарас',33],['Без підпису',32]].map(([n,c])=>`<div class="kv" style="padding-left:12px"><span>${n}</span><span class="muted num">${c}</span></div>`).join('');
+$('authors').innerHTML=[['Марія',5210],['Олександр',4630],['Андрій',3900],['Ірина',2860],['Тарас',1820]].map(([n,c])=>`<div class="kv" style="padding-left:12px"><span>${n}</span><span class="muted num">${c}</span></div>`).join('');
 $('authorsRow').onclick=()=>{const h=$('authors').classList.toggle('hidden');$('chev').textContent=h?'›':'⌄'};
 function showPreview(){$('pick').classList.add('hidden');$('preview').classList.remove('hidden')}
 $('pickBtn').onclick=showPreview;
 $('cancelBtn').onclick=()=>{$('preview').classList.add('hidden');$('pick').classList.remove('hidden');$('progress').classList.add('hidden')};
 $('importBtn').onclick=()=>{$('progress').classList.remove('hidden');let p=0;const t=setInterval(()=>{p=Math.min(100,p+7);$('pBar').style.width=p+'%';$('pNum').textContent=p+'%';
- if(p===100){clearInterval(t);$('pLabel').innerHTML='<span class="ok">✓</span> Додано 400 дописів';$('importBtn').textContent='Готово'}},120)};
+ if(p===100){clearInterval(t);$('pLabel').innerHTML='<span class="ok">✓</span> Додано 18 400 повідомлень';$('importBtn').textContent='Готово'}},120)};
 render('month');
 const h=location.hash;
 if(h==='#channel')tab('ch');
 if(h.startsWith('#settings'))view('set');
 if(h==='#settings-import')showPreview();
 if(h==='#settings-info')info('import');
-if(h==='#settings-link')pickFor(4);
 if(h==='#wrap')openStory(0);
 if(h==='#wrap-end')openStory(4);
 if(h==='#me-info')info('act');
