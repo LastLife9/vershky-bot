@@ -1,0 +1,5 @@
+# Значення для локального запуску (`npm run dev`). Скопіюйте у файл .dev.vars.
+WEBHOOK_SECRET=local-test-secret
+BOT_USERNAME=test_stats_bot
+# Локально відповіді ввімкнено, щоб npm run smoke міг перевірити тексти /stats і /me.
+SILENT=false

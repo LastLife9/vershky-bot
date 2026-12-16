@@ -1,0 +1,26 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tg-stats-bot",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  "vars": {
+    // Ім'я бота без @, наприклад "my_stats_bot". Потрібне, щоб бот не відповідав
+    // на команди, адресовані іншим ботам (/stats@other_bot).
+    "BOT_USERNAME": "vershkybot",
+    // "true" — бот нічого не пише в Telegram, лише збирає статистику.
+    // "false" — відповідає на /stats, /me, /help у групах і в особистих.
+    "SILENT": "true"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "tg-stats",
+      // database_id, який видала команда `npx wrangler d1 create tg-stats`.
+      "database_id": "b7d9f201-2139-46a4-adb8-8d6c68c85f30",
+      "migrations_dir": "migrations"
+    }
+  ]
+  // Секрет WEBHOOK_SECRET задається командою `npx wrangler secret put WEBHOOK_SECRET`,
+  // а не тут, щоб він не потрапив у код.
+}
