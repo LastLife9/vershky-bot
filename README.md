@@ -249,4 +249,4 @@ npm run smoke:app
 - `scripts/smoke.mjs` — локальний наскрізний тест бота.
 - `scripts/smoke-app.mjs` — локальний тест Mini App.
 - `scripts/import-export.mjs` — імпорт експорту Telegram Desktop з комп'ютера (`npm run import`).
-- `demo/` — окремий Worker з макетом Mini App на вигаданих даних.
+- `demo/` — окремий Worker, що показує справжню Mini App на вигаданих даних із `demo/public/demo.json`. Щоб оновити: `npm run demo:build`, потім у папці `demo` — `npx wrangler deploy`.

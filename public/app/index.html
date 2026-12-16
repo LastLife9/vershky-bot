@@ -1,301 +1,507 @@
 <!DOCTYPE html>
-<html lang="uk">
+<html lang="uk" data-theme="light">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Вершки — статистика</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-:root{--bg:#eef1f5;--card:#ffffff;--soft:#f2f3f5;--text:#1a1a1a;--muted:#6b6f76;--border:rgba(11,11,11,.10);--accent:#257de0;--accent-soft:rgba(37,125,224,.10);--other:#c9ccd1;--grid:#e7e7e7;--ok:#0a8a1f}
-@media (prefers-color-scheme:dark){:root{--bg:#0f1012;--card:#1c1d20;--soft:#26282c;--text:#efefef;--muted:#a2a4a8;--border:rgba(255,255,255,.10);--accent:#338ced;--accent-soft:rgba(51,140,237,.16);--other:#4a4c50;--grid:#303030;--ok:#2fbf47}}
+/* Тема «Вершки»: світла — латте з вершками, темна — кава з вершками. Шапка завжди кремова, з неї стікають краплі. */
+:root{
+ --bg:#f4eadb;--card:#fffbf4;--soft:#f2e6d3;--text:#2e2018;--muted:#86705e;--border:rgba(70,40,20,.12);
+ --accent:#b5652a;--accent-strong:#a65a22;--on-accent:#fff;--accent-soft:rgba(181,101,42,.12);--accent-mid:rgba(181,101,42,.45);
+ --msg:#b5652a;--rea:#5b5bd6;--other:#e2d2bb;--grid:rgba(70,40,20,.08);
+ --cream:#fff8ec;--cream-ink:#3a2618;--cream-shadow:rgba(110,65,25,.16);
+ --layer:#fbedd6;--layer-track:rgba(120,70,30,.10);--dollop:#f6e0bb;--dollop-line:#d9b98a;
+ --ok:#2e7d32;--bad:#c62828;--shadow:0 1px 2px rgba(80,45,20,.06),0 4px 14px rgba(80,45,20,.06);--thumb:#fffbf4;
+}
+[data-theme=dark]{
+ --bg:#140e0a;--card:#1d1510;--soft:#2a1f18;--text:#f5e9d8;--muted:#a99280;--border:rgba(245,233,216,.10);
+ --accent:#d0873f;--accent-strong:#d0873f;--on-accent:#1d1510;--accent-soft:rgba(208,135,63,.16);--accent-mid:rgba(208,135,63,.5);
+ --msg:#d0873f;--rea:#8a8cf0;--other:#4a3a2e;--grid:rgba(245,233,216,.07);
+ --cream:#f3e3c8;--cream-ink:#3a2618;--cream-shadow:rgba(0,0,0,.45);
+ --layer:#2e2219;--layer-track:rgba(245,233,216,.08);--dollop:#f3e3c8;--dollop-line:transparent;
+ --ok:#6cc070;--bad:#f07070;--shadow:none;--thumb:#433227;
+}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;align-items:center;padding:14px 12px 24px}
-.phone{position:relative;overflow:hidden;width:380px;max-width:100%;background:var(--card);border:0.5px solid var(--border);border-radius:28px;padding:20px 16px 22px}
+html,body{margin:0}
+body{background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent;min-height:100vh;transition:background .3s}
+button{font:inherit;color:inherit}
 p{margin:0}
+.display{font-family:ui-rounded,"SF Pro Rounded","Segoe UI Variable Display","Segoe UI",Roboto,system-ui,sans-serif}
 .muted{color:var(--muted)}
 .num{font-variant-numeric:tabular-nums}
 .hidden{display:none!important}
-.head{display:flex;align-items:center;justify-content:space-between;min-height:36px}
-.icon-btn{width:36px;height:36px;border-radius:50%;border:none;background:var(--soft);color:var(--text);font-size:17px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex:none}
-.tabs{display:flex;gap:22px;border-bottom:0.5px solid var(--border);margin-top:10px}
-.tabs button{font:inherit;font-size:16px;padding:8px 2px 10px;border:none;background:transparent;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-0.5px}
-.tabs button.on{color:var(--text);font-weight:600;border-bottom-color:var(--accent)}
-.seg{display:flex;gap:2px;background:var(--soft);border-radius:10px;padding:3px;margin:14px 0}
-.seg button{flex:1;font:inherit;font-size:14px;padding:7px 0;border:none;border-radius:8px;background:transparent;color:var(--muted);cursor:pointer}
-.seg button.on{background:var(--card);color:var(--text);font-weight:600}
-.me{display:flex;align-items:center;gap:12px;padding:12px;border:0.5px solid var(--border);border-radius:14px}
-.ava{width:44px;height:44px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:600;font-size:17px;flex:none}
+.app{max-width:480px;margin:0 auto;position:relative;padding-bottom:28px}
+
+/* ---------- Шапка з краплями ---------- */
+.top{position:relative;z-index:3;background:var(--cream);color:var(--cream-ink);padding:12px 16px 6px}
+.row1{display:flex;align-items:center;justify-content:space-between;min-height:40px;max-width:448px;margin:0 auto}
+.brand{display:flex;align-items:baseline;gap:7px}
+.brand h1{margin:0;font-size:27px;font-weight:800;letter-spacing:-.02em;line-height:1}
+.brand small{font-size:14px;font-weight:600;opacity:.55}
+.fat{align-self:center;font-size:11px;font-weight:800;padding:2px 7px;border-radius:999px;border:1.5px solid currentColor;opacity:.7;letter-spacing:.02em}
+.icon-btn{width:38px;height:38px;border-radius:50%;border:none;background:rgba(58,38,24,.08);color:var(--cream-ink);cursor:pointer;display:flex;align-items:center;justify-content:center;flex:none;transition:transform .2s}
+.icon-btn:active{transform:scale(.92)}
+.drips{position:absolute;left:0;top:calc(100% - 1px);width:100%;height:48px;pointer-events:none;overflow:visible;filter:drop-shadow(0 3px 3px var(--cream-shadow))}
+.drips path,.drips circle{fill:var(--drip,var(--cream))}
+.drips .d{transform-box:fill-box;transform-origin:50% 0;animation:drip-in 1.1s cubic-bezier(.2,.9,.25,1) both;animation-delay:calc(var(--i)*70ms)}
+.drips .d.sway{animation:drip-in 1.1s cubic-bezier(.2,.9,.25,1) both calc(var(--i)*70ms),sway 5s ease-in-out calc(1.4s + var(--i)*400ms) infinite}
+.drips .drop{opacity:0;animation:fall 7s cubic-bezier(.55,0,.85,.55) 2.6s infinite}
+@keyframes drip-in{from{transform:scaleY(.12)}to{transform:scaleY(1)}}
+@keyframes sway{0%,100%{transform:scaleY(1)}50%{transform:scaleY(1.14)}}
+@keyframes fall{0%{transform:translateY(-4px);opacity:0}5%{opacity:1}24%{transform:translateY(90px);opacity:0}100%{transform:translateY(90px);opacity:0}}
+
+.main{padding:46px 16px 0}
+
+/* ---------- Перемикачі ---------- */
+.seg{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--soft);border-radius:16px;padding:4px}
+.seg button{position:relative;z-index:1;font-size:15px;font-weight:700;padding:9px 0;border:none;background:none;color:var(--muted);cursor:pointer;transition:color .3s}
+.seg button.on{color:var(--text)}
+.seg .thumb{position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 8px)/var(--n));border-radius:12px;background:var(--thumb);box-shadow:0 1px 3px rgba(60,30,10,.14);transform:translateX(calc(var(--k)*100%));transition:transform .5s cubic-bezier(.3,1.35,.5,1)}
+.periods{position:relative;display:flex;gap:20px;margin:12px 4px 14px}
+.periods button{font-size:14px;padding:4px 0 9px;border:none;background:none;color:var(--muted);cursor:pointer;transition:color .25s}
+.periods button.on{color:var(--text);font-weight:700}
+.periods .line{position:absolute;bottom:0;left:0;width:0;height:3px;border-radius:2px;background:var(--accent);transition:transform .45s cubic-bezier(.3,1.3,.5,1),width .45s cubic-bezier(.3,1.3,.5,1)}
+
+/* ---------- Картки ---------- */
+.card{background:var(--card);border:0.5px solid var(--border);border-radius:20px;padding:14px;box-shadow:var(--shadow)}
+.enter>*{animation:rise .55s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--d,0)*55ms)}
+@keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+.wrap-entry{position:relative;overflow:hidden;display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:none;border-radius:20px;padding:12px 16px;margin-bottom:10px;cursor:pointer;color:#fff;font-size:16px;font-weight:700;background:linear-gradient(115deg,#c2456a,#9c4a1f 62%,#6b3a1d)}
+.wrap-entry::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.32) 50%,transparent 65%);transform:translateX(-130%);animation:shine 5s ease-in-out 1.6s infinite}
+@keyframes shine{0%{transform:translateX(-130%)}30%,100%{transform:translateX(130%)}}
+.wrap-entry .wl{flex:1}
+.me{display:flex;align-items:center;gap:12px}
+.ava{width:50px;height:50px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff8ec,#e9cfa6);color:#6b3a1d;font-weight:800;font-size:20px;display:flex;align-items:center;justify-content:center;flex:none;box-shadow:inset 0 -3px 0 rgba(120,70,30,.14)}
+.chip{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;padding:2px 9px;border-radius:999px;background:var(--accent-soft);color:var(--accent-strong);margin-left:6px;animation:pop .6s cubic-bezier(.2,1.5,.4,1) .4s both}
+.medal{flex:none;display:flex}
+.medal svg{animation:pop .7s cubic-bezier(.2,1.5,.4,1) .25s both}
+.cherry{transform-box:fill-box;transform-origin:50% 100%;animation:wobble 3.2s ease-in-out 1.2s infinite}
+@keyframes pop{from{opacity:0;transform:scale(.4)}to{opacity:1;transform:none}}
+@keyframes wobble{0%,100%{transform:rotate(0)}8%{transform:rotate(-14deg)}16%{transform:rotate(10deg)}24%{transform:rotate(-5deg)}32%{transform:rotate(0)}}
 .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
-.kpi{background:var(--soft);border-radius:12px;padding:10px 12px;cursor:pointer}
+.kpi{background:var(--card);border:0.5px solid var(--border);border-radius:18px;padding:11px 12px;cursor:pointer;box-shadow:var(--shadow);transition:transform .15s}
+.kpi:active{transform:scale(.97)}
 .kpi .l{font-size:12px;color:var(--muted)}
-.kpi .v{font-size:23px;font-weight:600;font-variant-numeric:tabular-nums}
-.kpi .d{font-size:12px;font-weight:600;min-height:17px}
-.up{color:var(--ok)}.down{color:#e5484d}
-.sec{display:flex;align-items:center;gap:6px;font-size:16px;font-weight:600;margin:24px 0 10px}
+.kpi .v{font-size:25px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.25;white-space:nowrap}
+.kpi .d{font-size:12px;font-weight:700;min-height:17px}
+.up{color:var(--ok)}.down{color:var(--bad)}
+.sec{display:flex;align-items:center;gap:6px;font-size:17px;font-weight:800;margin:24px 0 10px}
+.sec-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:24px 0 10px}
+.sec-row .sec{margin:0}
 .i{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--muted);background:transparent;color:var(--muted);font:600 12px/1 Georgia,serif;font-style:italic;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;flex:none}
-.legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin:-4px 0 6px}
-.legend span{display:flex;align-items:center;gap:5px}
-.row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;font-size:14px}
-.bar{height:6px;border-radius:3px;background:var(--soft);flex:1;overflow:hidden}
-.bar i{display:block;height:100%;border-radius:3px}
-.btn{width:100%;font:inherit;font-size:15px;font-weight:600;padding:13px;border-radius:12px;border:none;cursor:pointer}
+.toggle{display:flex;gap:2px;background:var(--soft);border-radius:999px;padding:3px;flex:none}
+.toggle button{font-size:12px;font-weight:700;border:none;border-radius:999px;padding:5px 9px;background:none;color:var(--muted);cursor:pointer;display:flex;align-items:center;gap:4px;transition:background .25s,color .25s,box-shadow .25s}
+.toggle button.on{background:var(--thumb);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.1)}
+.toggle i{width:8px;height:8px;border-radius:2px;display:inline-block}
+.chart{position:relative;height:190px;padding:10px 8px 6px}
+.chart.small{height:140px}
+.row{display:flex;align-items:center;gap:10px;padding:5px 0;font-size:14px}
+.bar{height:8px;border-radius:4px;background:var(--soft);flex:1;overflow:hidden}
+.bar i{display:block;height:100%;width:0;border-radius:4px;transition:width .9s cubic-bezier(.2,.8,.2,1)}
+.empty{font-size:14px;color:var(--muted);padding:4px 0}
+
+/* ---------- Рейтинг: кремовий шар «вершків» ---------- */
+.board{background:var(--card);border:0.5px solid var(--border);border-radius:20px;overflow:hidden;box-shadow:var(--shadow);padding-bottom:6px}
+.layer{background:var(--layer);padding:8px 8px 0}
+.layer .bar{background:var(--layer-track)}
+.edge{position:relative;height:16px}
+.edge svg{display:block;width:100%;height:16px}
+.edge svg path{fill:var(--layer)}
+.tag{position:absolute;right:12px;top:-2px;font-size:11px;font-weight:800;padding:2px 9px;border-radius:999px;background:var(--cream);color:var(--cream-ink);box-shadow:0 1px 3px var(--cream-shadow)}
+.rest{padding:0 8px}
+.prow{display:flex;align-items:center;gap:10px;padding:7px 6px;border-radius:14px}
+.prow.me{background:var(--accent-soft)}
+.prow .rk{width:28px;display:flex;justify-content:center;flex:none;color:var(--muted)}
+.prow .nm{display:flex;justify-content:space-between;gap:8px}
+.prow .nm span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ---------- Кнопки, налаштування, стан ---------- */
+.btn{width:100%;font-size:15px;font-weight:700;padding:13px;border-radius:14px;border:none;cursor:pointer;transition:transform .15s,opacity .2s}
+.btn:active{transform:scale(.98)}
 .btn:disabled{opacity:.6;cursor:default}
-.btn.primary{background:var(--accent);color:#fff}
-.btn.ghost{background:var(--soft);color:var(--accent)}
-.list{padding:2px 14px;border:0.5px solid var(--border);border-radius:14px}
+.btn.primary{background:var(--accent-strong);color:var(--on-accent)}
+.btn.ghost{background:var(--soft);color:var(--accent-strong)}
+.list{padding:2px 14px;background:var(--card);border:0.5px solid var(--border);border-radius:18px}
 .kv{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px;padding:10px 0;border-bottom:0.5px solid var(--border)}
 .kv:last-child{border-bottom:none}
 .ok{color:var(--ok)}
-.empty{font-size:14px;color:var(--muted);padding:6px 0}
-.state{text-align:center;padding:60px 16px;font-size:15px}
+.state{text-align:center;padding:56px 16px;font-size:15px}
 .state p+p{margin-top:8px}
-.overlay{position:absolute;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end;z-index:20}
-.sheet{width:100%;background:var(--card);border-radius:22px 22px 0 0;padding:10px 18px 20px}
+.cup{display:block;margin:0 auto 14px}
+.cup .fill{animation:fill-up 2.2s ease-in-out infinite alternate}
+.cup .wave{animation:wave-x 1.3s linear infinite}
+@keyframes fill-up{from{transform:translateY(14px)}to{transform:translateY(-6px)}}
+@keyframes wave-x{to{transform:translateX(-32px)}}
+
+/* ---------- Пояснення знизу ---------- */
+.overlay{position:fixed;inset:0;background:rgba(25,12,5,.5);display:flex;align-items:flex-end;z-index:30;opacity:0;pointer-events:none;transition:opacity .25s}
+.overlay.open{opacity:1;pointer-events:auto}
+.sheet{width:100%;max-width:480px;margin:0 auto;background:var(--card);border-radius:26px 26px 0 0;padding:10px 18px calc(20px + env(safe-area-inset-bottom));transform:translateY(100%);transition:transform .4s cubic-bezier(.2,.9,.25,1)}
+.overlay.open .sheet{transform:none}
 .grab{width:36px;height:4px;border-radius:2px;background:var(--other);margin:0 auto 14px}
-.sheet h3{margin:0 0 10px;font-size:17px}
+.sheet h3{margin:0 0 10px;font-size:18px}
 .sheet p,.sheet li{font-size:14px;line-height:1.5}
+.sheet p+p{margin-top:8px}
 .sheet ol{margin:0 0 10px;padding-left:20px}
 .sheet li{margin-bottom:6px}
-body.tg{padding:6px 0 16px;background:var(--card)}
-body.tg .phone{width:100%;border:none;border-radius:0;padding:4px 16px 16px;overflow:visible;position:static}
-body.tg .overlay{position:fixed}
-body.tg #back{display:none}
-.wrap-entry{display:flex;align-items:center;gap:10px;width:100%;font:inherit;font-size:15px;font-weight:600;color:var(--text);background:var(--accent-soft);border:none;border-radius:14px;padding:12px 14px;margin-bottom:10px;cursor:pointer;text-align:left}
-.story{position:relative;min-height:640px;border-radius:20px;margin:-4px -4px 0;color:#fff;display:flex;flex-direction:column;padding:16px 20px 22px;cursor:pointer;user-select:none}
-body.tg .story{position:fixed;inset:0;border-radius:0;margin:0;min-height:0;z-index:10}
+
+/* ---------- «Ваш рік у Вершках» ---------- */
+.story{position:fixed;top:0;bottom:0;left:50%;width:min(100%,480px);transform:translateX(-50%);z-index:20;display:flex;flex-direction:column;overflow:hidden;user-select:none;-webkit-user-select:none;color:var(--fg);background:var(--sbg);transition:background .6s,color .6s;touch-action:manipulation}
+.story .band{position:relative;z-index:3;background:#fff3dc;color:#3a2618;padding:10px 16px 4px;--drip:#fff3dc}
 .sbars{display:flex;gap:4px}
-.sbars i{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.35)}
-.sbars i.on{background:#fff}
-.story-top{display:flex;align-items:center;justify-content:space-between;margin-top:12px;font-size:14px;color:rgba(255,255,255,.9)}
-.story-x{background:rgba(255,255,255,.18);color:#fff;border:none;width:32px;height:32px;border-radius:50%;font-size:15px;cursor:pointer}
-.story-body{flex:1;display:flex;flex-direction:column;justify-content:center;gap:6px}
-.story-body .lbl{font-size:17px;color:rgba(255,255,255,.85)}
-.story-body .big{font-size:64px;font-weight:700;line-height:1.05;overflow-wrap:anywhere}
-.story-body .sub{font-size:17px;color:rgba(255,255,255,.92)}
-.story-foot{display:flex;flex-direction:column;gap:8px}
-.btn.white{background:#fff;color:#1a1a1a}
-.btn.clear{background:rgba(255,255,255,.18);color:#fff}
+.sbars i{flex:1;height:3px;border-radius:2px;background:rgba(58,38,24,.18);overflow:hidden}
+.sbars b{display:block;height:100%;background:#3a2618;transform-origin:left;transform:scaleX(0)}
+.sbars i.done b{transform:none}
+.sbars i.cur b{animation:fill-bar 5.5s linear forwards}
+.story.paused .sbars i.cur b{animation-play-state:paused}
+@keyframes fill-bar{to{transform:scaleX(1)}}
+.story-top{display:flex;align-items:center;justify-content:space-between;margin-top:8px;font-size:15px;font-weight:800}
+.story-x{background:rgba(58,38,24,.1);color:#3a2618;border:none;width:32px;height:32px;border-radius:50%;cursor:pointer}
+.bubbles span{position:absolute;border-radius:50%;background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.45),rgba(255,255,255,.06) 70%);animation:float var(--t) ease-in-out infinite alternate;pointer-events:none}
+@keyframes float{from{transform:translate(0,0)}to{transform:translate(var(--x),-70px)}}
+.story-body{position:relative;z-index:1;flex:1;display:flex;flex-direction:column;justify-content:center;gap:8px;padding:40px 26px 0}
+.story-body>*{animation:rise .6s cubic-bezier(.2,.8,.2,1) both}
+.story-body .lbl{font-size:18px;font-weight:600;opacity:.85;animation-delay:.05s}
+.story-body .big{font-size:76px;font-weight:800;line-height:1.05;white-space:nowrap;font-variant-numeric:tabular-nums;animation:pop .75s cubic-bezier(.2,1.4,.4,1) .15s both}
+.story-body .sub{font-size:19px;font-weight:600;opacity:.92;animation-delay:.32s}
+.story-foot{position:relative;z-index:1;display:flex;flex-direction:column;gap:8px;padding:0 20px calc(22px + env(safe-area-inset-bottom))}
+.btn.white{background:#fff;color:#3a2618}
+.btn.clear{background:rgba(255,255,255,.18);color:inherit}
+
+@media (prefers-reduced-motion:reduce){
+ *,*::before,*::after{animation:none!important;transition:none!important}
+ .sbars i.cur b{transform:none}
+}
 </style>
 </head>
 <body>
-<div class="phone">
-  <div class="head" id="head">
-    <p style="font-size:19px;font-weight:600">Вершки</p>
-    <button class="icon-btn hidden" id="gear" aria-label="Налаштування">⚙️</button>
-  </div>
-
-  <div class="state" id="state"><p class="muted">Завантаження…</p></div>
-
-  <div id="nav" class="hidden">
-    <div class="tabs"><button data-t="me" class="on">Моя</button><button data-t="ch">Група</button></div>
-    <div class="seg"><button data-p="week">Тиждень</button><button data-p="month" class="on">Місяць</button><button data-p="all">Весь час</button></div>
-  </div>
-
-  <section id="tab-me" class="hidden">
-    <button class="wrap-entry hidden" id="wrapBtn"><span aria-hidden="true">🎉</span><span style="flex:1" id="wrapLabel"></span><span class="muted">›</span></button>
-    <div class="me">
-      <div class="ava" id="ava"></div>
-      <div style="flex:1;min-width:0"><p style="font-size:16px;font-weight:600"><span id="meName"></span> <span class="muted" style="font-weight:400">· ви</span></p><p class="muted" style="font-size:13px" id="rank"></p></div>
-      <span style="font-size:24px" aria-hidden="true" id="medal"></span>
+<header class="top" id="top">
+    <div class="row1">
+      <div class="brand display"><h1>Вершки</h1><small>суспільства</small><span class="fat">13%</span></div>
+      <button class="icon-btn hidden" id="gear" aria-label="Налаштування"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     </div>
-    <div class="kpis">
-      <div class="kpi" data-info="delta"><p class="l">Повідомлення</p><p class="v" id="k1"></p><p class="d" id="d1"></p></div>
-      <div class="kpi" data-info="delta"><p class="l">Реакції</p><p class="v" id="k2"></p><p class="d" id="d2"></p></div>
-      <div class="kpi" data-info="delta"><p class="l">Середнє</p><p class="v" id="k3"></p><p class="d" id="d3"></p></div>
+    <svg class="drips" id="drips" aria-hidden="true"></svg>
+</header>
+<div class="app">
+  <main class="main">
+    <div class="state" id="state">
+      <svg class="cup" width="64" height="64" viewBox="0 0 64 64" aria-hidden="true">
+        <defs><clipPath id="cupClip"><path d="M14 18h36l-4 33a6 6 0 0 1-6 5H24a6 6 0 0 1-6-5z"/></clipPath></defs>
+        <g clip-path="url(#cupClip)"><g class="fill"><path class="wave" d="M0 34q8-5 16 0t16 0 16 0 16 0 16 0 16 0V64H0z" fill="var(--accent)"/></g></g>
+        <path d="M14 18h36l-4 33a6 6 0 0 1-6 5H24a6 6 0 0 1-6-5z" fill="none" stroke="var(--muted)" stroke-width="2.5" stroke-linejoin="round"/>
+        <path d="M50 26h3a5 5 0 0 1 0 10h-4" fill="none" stroke="var(--muted)" stroke-width="2.5" stroke-linecap="round"/>
+      </svg>
+      <p class="muted">Збиваємо вершки…</p>
     </div>
-    <p class="sec">Активність <button class="i" data-info="act" aria-label="Що показує графік">i</button></p>
-    <div class="legend"><span><span style="width:10px;height:10px;border-radius:2px;background:var(--accent)"></span>Повідомлення</span><span><span style="width:14px;border-top:2px dotted #f47230"></span>Реакції</span></div>
-    <div style="position:relative;height:180px"><canvas id="c1" role="img" aria-label="Ваші повідомлення і реакції по періодах"></canvas></div>
-    <p class="sec">Отримані реакції</p>
-    <div id="r1"></div>
-  </section>
 
-  <section id="tab-ch" class="hidden">
-    <div class="kpis" style="margin-top:0">
-      <div class="kpi" data-info="delta"><p class="l">Повідомлення</p><p class="v" id="ck1"></p><p class="d" id="cd1"></p></div>
-      <div class="kpi" data-info="delta"><p class="l">Реакції</p><p class="v" id="ck2"></p><p class="d" id="cd2"></p></div>
-      <div class="kpi" data-info="delta"><p class="l">Учасники</p><p class="v" id="ck3"></p><p class="d" id="cd3"></p></div>
+    <div id="nav" class="hidden">
+      <div class="seg" id="tabs" style="--n:2;--k:0"><span class="thumb"></span><button data-t="me" class="on">Моя</button><button data-t="ch">Група</button></div>
+      <div class="periods" id="periods"><button data-p="week">Тиждень</button><button data-p="month" class="on">Місяць</button><button data-p="all">Весь час</button><span class="line"></span></div>
     </div>
-    <p class="sec">Активність <button class="i" data-info="act" aria-label="Що показує графік">i</button></p>
-    <div class="legend"><span><span style="width:10px;height:10px;border-radius:2px;background:var(--accent)"></span>Повідомлення</span><span><span style="width:14px;border-top:2px dotted #f47230"></span>Реакції</span></div>
-    <div style="position:relative;height:180px"><canvas id="c2" role="img" aria-label="Повідомлення і реакції групи по періодах"></canvas></div>
-    <p class="sec">Рейтинг учасників <button class="i" data-info="rating" aria-label="Як рахується рейтинг">i</button></p>
-    <div id="board"></div>
-    <p class="sec">Реакції групи</p>
-    <div id="r2"></div>
-    <p class="sec">Активні дні <button class="i" data-info="days" aria-label="Що показує графік">i</button></p>
-    <div style="position:relative;height:130px"><canvas id="c3" role="img" aria-label="Кількість повідомлень за днями тижня"></canvas></div>
-  </section>
 
-  <section id="tab-set" class="hidden">
-    <div style="display:flex;align-items:center;gap:10px;margin-top:12px">
-      <button class="icon-btn" id="back" aria-label="Назад">←</button>
-      <p style="font-size:18px;font-weight:600">Налаштування</p>
-    </div>
-    <p class="sec">Імпорт історії <button class="i" data-info="import" aria-label="Як імпортувати історію">i</button></p>
-    <div id="pick">
-      <button class="btn ghost" id="pickBtn">📄 Обрати файл</button>
-      <input type="file" id="file" accept=".json,application/json" class="hidden">
-    </div>
-    <div id="preview" class="hidden">
-      <div class="list">
-        <div class="kv"><span class="muted">Група</span><span id="pvChat"></span></div>
-        <div class="kv"><span class="muted">Період</span><span class="num" id="pvPeriod"></span></div>
-        <div class="kv"><span class="muted">Повідомлень</span><span class="num" id="pvPosts"></span></div>
-        <div class="kv"><span class="muted">Реакцій</span><span class="num" id="pvReacts"></span></div>
-        <div class="kv" style="cursor:pointer" id="authorsRow"><span class="muted">Учасники</span><span><span id="pvAuthors"></span> <span id="chev" class="muted">›</span></span></div>
-        <div id="authors" class="hidden"></div>
-        <div class="kv"><span class="muted" style="display:flex;align-items:center;gap:6px">Пропустимо <button class="i" data-info="skip" aria-label="Що пропустимо">i</button></span><span class="num" id="pvSkip"></span></div>
+    <section id="tab-me" class="hidden">
+      <button class="wrap-entry hidden" id="wrapBtn"><span id="wrapIcon"></span><span class="wl display" id="wrapLabel"></span><span aria-hidden="true">›</span></button>
+      <div class="card me">
+        <div class="ava display" id="ava"></div>
+        <div style="flex:1;min-width:0">
+          <p style="font-size:16px;font-weight:700"><span id="meName"></span> <span class="muted" style="font-weight:400">· ви</span></p>
+          <p class="muted" style="font-size:13px"><span id="rank"></span><span id="cream" class="chip hidden" data-info="rating" style="cursor:pointer">у вершках</span></p>
+        </div>
+        <span class="medal" id="medal"></span>
       </div>
-      <div id="progress" class="hidden" style="margin-top:14px">
-        <div style="display:flex;justify-content:space-between;gap:10px;font-size:14px;margin-bottom:6px"><span id="pLabel">Імпортуємо…</span><span class="num" id="pNum">0%</span></div>
-        <div class="bar" style="height:8px"><i id="pBar" style="width:0%;background:var(--accent)"></i></div>
+      <div class="kpis">
+        <div class="kpi" data-info="delta"><p class="l">Повідомлення</p><p class="v display" id="k1">0</p><p class="d" id="d1"></p></div>
+        <div class="kpi" data-info="delta"><p class="l">Реакції</p><p class="v display" id="k2">0</p><p class="d" id="d2"></p></div>
+        <div class="kpi" data-info="delta"><p class="l">Середнє</p><p class="v display" id="k3">0</p><p class="d" id="d3"></p></div>
       </div>
-      <div style="display:flex;gap:8px;margin-top:14px">
-        <button class="btn ghost" id="cancelBtn" style="flex:1">Скасувати</button>
-        <button class="btn primary" id="importBtn" style="flex:2">Імпортувати</button>
-      </div>
-    </div>
-  </section>
+      <div class="sec-row"><p class="sec">Активність <button class="i" data-info="act" aria-label="Що показує графік">i</button></p>
+        <div class="toggle" data-for="me"><button data-m="msgs" class="on"><i style="background:var(--msg)"></i>Повідомлення</button><button data-m="reacts"><i style="background:var(--rea)"></i>Реакції</button></div></div>
+      <div class="card chart"><canvas id="c1" role="img" aria-label="Ваша активність по періодах"></canvas></div>
+      <p class="sec">Отримані реакції</p>
+      <div class="card" id="r1"></div>
+    </section>
 
-  <section id="story" class="story hidden">
-    <div class="sbars" id="sBars"></div>
-    <div class="story-top"><span id="storyTitle"></span><button class="story-x" id="storyX" aria-label="Закрити">✕</button></div>
-    <div class="story-body" id="storyBody"></div>
+    <section id="tab-ch" class="hidden">
+      <div class="kpis" style="margin-top:0">
+        <div class="kpi" data-info="delta"><p class="l">Повідомлення</p><p class="v display" id="ck1">0</p><p class="d" id="cd1"></p></div>
+        <div class="kpi" data-info="delta"><p class="l">Реакції</p><p class="v display" id="ck2">0</p><p class="d" id="cd2"></p></div>
+        <div class="kpi" data-info="delta"><p class="l">Учасники</p><p class="v display" id="ck3">0</p><p class="d" id="cd3"></p></div>
+      </div>
+      <div class="sec-row"><p class="sec">Активність <button class="i" data-info="act" aria-label="Що показує графік">i</button></p>
+        <div class="toggle" data-for="ch"><button data-m="msgs" class="on"><i style="background:var(--msg)"></i>Повідомлення</button><button data-m="reacts"><i style="background:var(--rea)"></i>Реакції</button></div></div>
+      <div class="card chart"><canvas id="c2" role="img" aria-label="Активність групи по періодах"></canvas></div>
+      <p class="sec">Рейтинг учасників <button class="i" data-info="rating" aria-label="Як рахується рейтинг">i</button></p>
+      <div id="board"></div>
+      <p class="sec">Реакції групи</p>
+      <div class="card" id="r2"></div>
+      <p class="sec">Активні дні <button class="i" data-info="days" aria-label="Що показує графік">i</button></p>
+      <div class="card chart small"><canvas id="c3" role="img" aria-label="Кількість повідомлень за днями тижня"></canvas></div>
+    </section>
+
+    <section id="tab-set" class="hidden">
+      <div style="display:flex;align-items:center;gap:10px">
+        <button class="icon-btn" id="back" aria-label="Назад" style="background:var(--soft);color:var(--text)">←</button>
+        <p style="font-size:18px;font-weight:800">Налаштування</p>
+      </div>
+      <p class="sec">Імпорт історії <button class="i" data-info="import" aria-label="Як імпортувати історію">i</button></p>
+      <div id="pick">
+        <button class="btn ghost" id="pickBtn">📄 Обрати файл</button>
+        <input type="file" id="file" accept=".json,application/json" class="hidden">
+      </div>
+      <div id="preview" class="hidden">
+        <div class="list">
+          <div class="kv"><span class="muted">Група</span><span id="pvChat"></span></div>
+          <div class="kv"><span class="muted">Період</span><span class="num" id="pvPeriod"></span></div>
+          <div class="kv"><span class="muted">Повідомлень</span><span class="num" id="pvPosts"></span></div>
+          <div class="kv"><span class="muted">Реакцій</span><span class="num" id="pvReacts"></span></div>
+          <div class="kv" style="cursor:pointer" id="authorsRow"><span class="muted">Учасники</span><span><span id="pvAuthors"></span> <span id="chev" class="muted">›</span></span></div>
+          <div id="authors" class="hidden"></div>
+          <div class="kv"><span class="muted" style="display:flex;align-items:center;gap:6px">Пропустимо <button class="i" data-info="skip" aria-label="Що пропустимо">i</button></span><span class="num" id="pvSkip"></span></div>
+        </div>
+        <div id="progress" class="hidden" style="margin-top:14px">
+          <div style="display:flex;justify-content:space-between;gap:10px;font-size:14px;margin-bottom:6px"><span id="pLabel">Імпортуємо…</span><span class="num" id="pNum">0%</span></div>
+          <div class="bar" style="height:8px"><i id="pBar" style="background:var(--accent);transition:width .4s"></i></div>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:14px">
+          <button class="btn ghost" id="cancelBtn" style="flex:1">Скасувати</button>
+          <button class="btn primary" id="importBtn" style="flex:2">Імпортувати</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <section id="story" class="story hidden" aria-label="Ваш рік у Вершках">
+    <div class="band">
+      <div class="sbars" id="sBars"></div>
+      <div class="story-top display"><span id="storyTitle"></span><button class="story-x" id="storyX" aria-label="Закрити">✕</button></div>
+      <svg class="drips" id="storyDrips" aria-hidden="true"></svg>
+    </div>
+    <div class="bubbles" id="bubbles" aria-hidden="true"></div>
+    <div class="story-body display" id="storyBody"></div>
     <div class="story-foot hidden" id="storyFoot"><button class="btn white hidden" id="shareBtn">Поділитися в сторіс</button><button class="btn clear" id="storyDone">Закрити</button></div>
   </section>
 
-  <div class="overlay hidden" id="overlay">
+  <div class="overlay" id="overlay">
     <div class="sheet" role="dialog" aria-modal="true">
       <div class="grab"></div>
       <h3 id="sTitle"></h3>
       <div id="sBody"></div>
-      <button class="btn ghost" id="sClose" style="margin-top:8px">Зрозуміло</button>
+      <button class="btn ghost" id="sClose" style="margin-top:12px">Зрозуміло</button>
     </div>
   </div>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script type="module">
-import { parseExport, chunks } from './import.js';
+/** Розбір експорту потрібен лише адміну під час імпорту: вантажимо його тоді, щоб збій цього файлу не блокував статистику. */
+const importer=()=>import('./import.js');
 
 const INFO={
- act:['Активність','<p>Стовпчики — кількість повідомлень, пунктир — реакції на них.</p><p class="muted" style="margin-top:8px">Тиждень — по днях, місяць — по тижнях, весь час — по місяцях. Реакції записуються на дату повідомлення.</p>'],
- rating:['Рейтинг учасників','<p>Учасники впорядковані за кількістю реакцій на їхні повідомлення за вибраний період.</p><p class="muted" style="margin-top:8px">Реакції на власні повідомлення не рахуються.</p>'],
+ act:['Активність','<p>Стовпчики — скільки повідомлень або реакцій було в кожному проміжку. Перемикач над графіком змінює, що показано.</p><p class="muted">Тиждень — по днях, місяць — по тижнях, весь час — по місяцях. Реакції записуються на дату повідомлення.</p>'],
+ rating:['Рейтинг учасників','<p>Учасники впорядковані за кількістю реакцій на їхні повідомлення за вибраний період.</p><p>Кремовий шар угорі — «вершки»: найкращі 13% учасників, як у назві групи. Вишенька — у першого місця.</p><p class="muted">Реакції на власні повідомлення не рахуються.</p>'],
  days:['Активні дні','<p>Скільки повідомлень написали в кожен день тижня за вибраний період. Найактивніший день виділено.</p>'],
  import:['Імпорт історії','<ol><li>Відкрийте групу в Telegram Desktop на комп\'ютері</li><li>Меню ⋮ → «Експорт історії чату»</li><li>Формат JSON, фото й відео можна вимкнути</li><li>Оберіть тут файл result.json</li></ol><p class="muted">Повторний імпорт нічого не задвоїть. Велику історію база приймає частинами: якщо денний ліміт вичерпано, наступного дня оберіть той самий файл — імпорт продовжиться.</p>'],
- delta:['Порівняння','<p>Стрілка під числом — зміна порівняно з попереднім таким самим періодом: тиждень з минулим тижнем, місяць з попередніми 4 тижнями.</p><p class="muted" style="margin-top:8px">«Середнє» — скільки реакцій припадає на одне повідомлення. За «весь час» порівняння немає.</p>'],
+ delta:['Порівняння','<p>Стрілка під числом — зміна порівняно з попереднім таким самим періодом: тиждень з минулим тижнем, місяць з попередніми 4 тижнями.</p><p class="muted">«Середнє» — скільки реакцій припадає на одне повідомлення. За «весь час» порівняння немає.</p>'],
  skip:['Що пропустимо','<p>Повідомлення, які вже є в статистиці: бот записав їх сам, і його дані свіжіші за експорт.</p>']};
 const MONTHS=['січ','лют','бер','кві','тра','чер','лип','сер','вер','жов','лис','гру'];
-const COLORS=['#257de0','#d9561a','#6a4ce2','#0f7a60'];
+/** Картки року: ваніль, карамель, полуниця, шоколад. */
+const SLIDES=[
+ {bg:'linear-gradient(165deg,#f8dfae,#e9b46e)',fg:'#3a2618'},
+ {bg:'linear-gradient(165deg,#a8591d,#6b3510)',fg:'#fff3dc'},
+ {bg:'linear-gradient(165deg,#c2456a,#7e2140)',fg:'#fff'},
+ {bg:'linear-gradient(165deg,#5a3420,#1f110a)',fg:'#f6e6cc'}];
 
 const $=id=>document.getElementById(id);
 const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const fmt=n=>Number(n).toLocaleString('uk-UA');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const plural=(n,a,b,c)=>{const m=n%10,h=n%100;return m===1&&h!==11?a:m>=2&&m<=4&&(h<12||h>14)?b:c};
+const plural=(n,a,b,c)=>{n=Math.abs(Math.round(n));const m=n%10,h=n%100;return m===1&&h!==11?a:m>=2&&m<=4&&(h<12||h>14)?b:c};
 /** ❤ та інші символи з Bot API показуємо кольоровими емодзі. */
 const emo=e=>{const cp=[...e];return cp.length===1&&/[☀-➿]/.test(e)?e+'️':e};
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const qs=new URLSearchParams(location.search);
 
 const tg=window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData?Telegram.WebApp:null;
-if(tg){
- document.body.classList.add('tg');tg.ready();tg.expand();
- const p=tg.themeParams||{},dark=tg.colorScheme==='dark',r=document.documentElement.style;
- const set=(k,v)=>{if(v)r.setProperty(k,v)};
- set('--card',p.bg_color);set('--bg',p.secondary_bg_color||p.bg_color);set('--soft',p.secondary_bg_color);
- set('--text',p.text_color);set('--muted',p.hint_color);set('--accent',p.button_color);
- r.setProperty('--border',dark?'rgba(255,255,255,.10)':'rgba(11,11,11,.10)');r.setProperty('--grid',dark?'#303030':'#e7e7e7');
- r.setProperty('--other',dark?'#4a4c50':'#c9ccd1');r.setProperty('--accent-soft',dark?'rgba(51,140,237,.16)':'rgba(37,125,224,.10)');
-}
+/** Демо з вигаданими даними (окремий Worker vershky-miniapp-demo або ?demo поза Telegram): дані з demo.json. */
+const DEMO=location.hostname.startsWith('vershky-miniapp-demo')||(!tg&&qs.has('demo'));
+const haptic=()=>{try{tg&&tg.HapticFeedback&&tg.HapticFeedback.selectionChanged()}catch(e){}};
 
-function api(path,opts={}){return fetch(path,{...opts,headers:{...(opts.headers||{}),Authorization:'tma '+tg.initData}})}
+function applyTheme(){
+ const q=qs.get('theme');
+ const dark=tg?tg.colorScheme==='dark':q?q==='dark':matchMedia('(prefers-color-scheme: dark)').matches;
+ document.documentElement.dataset.theme=dark?'dark':'light';
+ if(tg&&tg.isVersionAtLeast){
+  try{if(tg.isVersionAtLeast('6.1')){tg.setHeaderColor(css('--cream'));tg.setBackgroundColor(css('--bg'))}}catch(e){}
+  try{if(tg.isVersionAtLeast('7.10'))tg.setBottomBarColor(css('--bg'))}catch(e){}
+ }
+}
+applyTheme();
+if(tg){tg.ready();tg.expand()}
+
+function api(path,opts={}){
+ if(DEMO)return path==='/api/stats'?fetch('demo.json'):Promise.reject(new Error('demo'));
+ return fetch(path,{...opts,headers:{...(opts.headers||{}),Authorization:'tma '+tg.initData}})}
 function showState(html){['nav','tab-me','tab-ch','tab-set'].forEach(id=>$(id).classList.add('hidden'));$('state').innerHTML=html;$('state').classList.remove('hidden')}
 
-let DATA=null,cur='me',period='month',charts=null;
-
-function setupCharts(){
- const axis={x:{grid:{display:false},ticks:{color:css('--muted'),font:{size:12},maxRotation:0,autoSkipPadding:8}},y:{beginAtZero:true,grid:{color:css('--grid')},ticks:{color:css('--muted'),font:{size:12},precision:0,maxTicksLimit:5}}};
- const combo=id=>new Chart($(id),{data:{labels:[],datasets:[
-  {type:'bar',label:'Повідомлення',data:[],backgroundColor:css('--accent'),borderRadius:4,maxBarThickness:20,yAxisID:'y'},
-  {type:'line',label:'Реакції',data:[],borderColor:'#f47230',borderWidth:2,borderDash:[2,3],pointRadius:3,pointBackgroundColor:'#f47230',tension:0.3,yAxisID:'y2'}]},
-  options:{animation:false,responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:false}},scales:{...axis,y2:{display:false,beginAtZero:true}}}});
- const c3=new Chart($('c3'),{type:'bar',data:{labels:['Пн','Вт','Ср','Чт','Пт','Сб','Нд'],datasets:[{label:'Повідомлення',data:[],backgroundColor:[],borderRadius:4,maxBarThickness:22}]},
-  options:{animation:false,responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:axis}});
- return {c1:combo('c1'),c2:combo('c2'),c3};
+// ---------- Краплі вершків ----------
+function dripPath(cx,w,L){const r=w/2,f=6;
+ return `M${cx-r-f},0C${cx-r},0 ${cx-r},${f*.6} ${cx-r},${f*1.6}V${L-r}A${r},${r} 0 0 0 ${cx+r},${L-r}V${f*1.6}C${cx+r},${f*.6} ${cx+r},0 ${cx+r+f},0Z`}
+function drips(svg){
+ const W=Math.max(240,Math.round(svg.getBoundingClientRect().width||innerWidth));
+ const D=[[.05,12,16],[.16,16,30],[.28,10,12],[.4,14,24],[.52,11,15],[.65,17,38],[.77,10,13],[.89,13,22],[.98,9,10]];
+ let long=D[0];for(const d of D)if(d[2]>long[2])long=d;
+ svg.setAttribute('viewBox',`0 0 ${W} 48`);
+ svg.innerHTML=`<path d="M0,0H${W}V3H0Z"/>`+D.map(([fx,w,L],i)=>`<path class="d${i%3===1?' sway':''}" style="--i:${i}" d="${dripPath(Math.round(fx*W),w,L)}"/>`).join('')+
+  `<circle class="drop" cx="${Math.round(long[0]*W)}" cy="${long[2]-long[1]/2}" r="${long[1]/2-2}"/>`;
 }
+let resizeT;addEventListener('resize',()=>{clearTimeout(resizeT);resizeT=setTimeout(()=>{drips($('drips'));if(!$('story').classList.contains('hidden'))drips($('storyDrips'));placeLine()},150)});
 
-const bars=(list,color)=>{if(!list.length)return '<p class="empty">Поки немає</p>';const mx=list[0][1];
- return list.map(([e,n])=>`<div class="row" style="padding:5px 0"><span style="width:24px;font-size:18px">${esc(emo(e))}</span><div class="bar"><i style="width:${n/mx*100}%;background:${color}"></i></div><span class="num" style="width:56px;text-align:right">${fmt(n)}</span></div>`).join('')};
+/** Шапочка вершків з номером місця; у першого — вишенька. */
+function dollop(rank,size,label=true){
+ const cherry=rank===1?`<g class="cherry"><path d="M19.5 6.5Q21 1.5 25.5 1" stroke="#4f7d2c" stroke-width="1.4" fill="none" stroke-linecap="round"/><circle cx="18.5" cy="8" r="3.6" fill="#d12d47"/><circle cx="17.3" cy="6.9" r="1" fill="#fff" opacity=".7"/></g>`:'';
+ return `<svg width="${size}" height="${size}" viewBox="0 -1 32 33" role="img" aria-label="${rank} місце"><path d="M5 29C3 29 2 27 3.5 25.5 2 24 3 21 6 21 5 18 8 15.5 11 16.5 11.5 13 15 11.5 17.5 13 19 10.5 23 11 23.5 14.5 26.5 14.5 28 17.5 26.5 20 29 20.5 30 23.5 28 25.5 29.5 27 28.5 29 26.5 29Z" fill="var(--dollop)" stroke="var(--dollop-line)" stroke-width="1.2"/>${label?`<text x="16" y="27" text-anchor="middle" font-size="9.5" font-weight="800" fill="#3a2618" font-family="system-ui,sans-serif">${rank}</text>`:''}${cherry}</svg>`}
+
+// ---------- Числа, смужки, появи ----------
+function count(el,to,f=v=>fmt(Math.round(v))){
+ const from=Number(el.dataset.v||0);el.dataset.v=to;
+ if(RM||from===to){el.textContent=f(to);return}
+ const t0=performance.now(),dur=750;
+ const step=t=>{const p=Math.min(1,(t-t0)/dur),e=1-Math.pow(1-p,3);el.textContent=f(p<1?from+(to-from)*e:to);if(p<1)requestAnimationFrame(step)};
+ requestAnimationFrame(step)}
+function grow(box){requestAnimationFrame(()=>requestAnimationFrame(()=>box.querySelectorAll('.bar i[data-w]').forEach((i,k)=>{i.style.transitionDelay=Math.min(k*45,500)+'ms';i.style.width=i.dataset.w+'%'})))}
+function enter(sec){if(RM)return;sec.classList.remove('enter');void sec.offsetWidth;[...sec.children].forEach((c,i)=>c.style.setProperty('--d',i));sec.classList.add('enter')}
+
+// ---------- Графіки ----------
+let DATA=null,cur='me',period='month',charts=null;
+const metric={me:'msgs',ch:'msgs'};
+const unit=(m,v)=>m==='reacts'?plural(v,'реакція','реакції','реакцій'):plural(v,'повідомлення','повідомлення','повідомлень');
+function setupCharts(){
+ if(charts)Object.values(charts).forEach(c=>c.destroy());
+ const font={family:'-apple-system,"Segoe UI",Roboto,sans-serif',size:12};
+ const axis={x:{grid:{display:false},border:{display:false},ticks:{color:css('--muted'),font,maxRotation:0,autoSkipPadding:8}},
+  y:{beginAtZero:true,border:{display:false},grid:{color:css('--grid')},ticks:{color:css('--muted'),font,precision:0,maxTicksLimit:4}}};
+ const tooltip=chart=>({backgroundColor:css('--text'),titleColor:css('--card'),bodyColor:css('--card'),displayColors:false,cornerRadius:10,padding:10,
+  titleFont:{...font,weight:'600'},bodyFont:font,callbacks:{label:ctx=>`${fmt(ctx.parsed.y)} ${unit(chart(),ctx.parsed.y)}`}});
+ const make=(id,mode)=>{const c=new Chart($(id),{type:'bar',data:{labels:[],datasets:[{data:[],backgroundColor:css('--msg'),borderRadius:{topLeft:5,topRight:5},borderSkipped:'bottom',maxBarThickness:24,categoryPercentage:.72,barPercentage:.9}]},
+  options:{animation:RM?false:{duration:700,easing:'easeOutQuart'},responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},
+   plugins:{legend:{display:false},tooltip:tooltip(()=>c.$mode||mode)},scales:axis}});c.$mode=mode;return c};
+ return {c1:make('c1','msgs'),c2:make('c2','msgs'),c3:make('c3','msgs')};
+}
+function setChart(c,labels,data,mode,colors){c.$mode=mode;c.data.labels=labels;c.data.datasets[0].data=data;c.data.datasets[0].backgroundColor=colors||css(mode==='reacts'?'--rea':'--msg');c.update()}
+function replay(sec){if(RM)return;sec.querySelectorAll('canvas').forEach(cv=>{const c=Chart.getChart(cv);if(c){c.resize();c.reset();c.update()}})}
+
+const bars=(list,color)=>{if(!list.length)return '<p class="empty">Поки немає</p>';const mx=list[0][1]||1;
+ return list.map(([e,n])=>`<div class="row"><span style="width:26px;font-size:19px;text-align:center">${esc(emo(e))}</span><div class="bar"><i data-w="${n/mx*100}" style="background:${color}"></i></div><span class="num" style="min-width:44px;text-align:right;font-weight:600">${fmt(n)}</span></div>`).join('')};
 const dlt=(id,v,abs)=>{const e=$(id);e.className='d';if(v==null){e.textContent='';return}
  if(v===0){e.textContent='=';e.classList.add('muted');return}
  e.textContent=(v>0?'↑ ':'↓ ')+fmt(Math.abs(v))+(abs?'':'%');e.classList.add(v>0?'up':'down')};
-const avgText=v=>v>=10||Number.isInteger(v)?fmt(Math.round(v)):v.toLocaleString('uk-UA',{maximumFractionDigits:1});
+const avgText=v=>v>=10?fmt(Math.round(v)):v.toLocaleString('uk-UA',{minimumFractionDigits:Number.isInteger(v)&&v===Math.round(v)?0:1,maximumFractionDigits:1});
+const creamCount=n=>Math.max(1,Math.ceil(n*0.13));
 
 function render(){
  const P=DATA.periods[period],g=P.group,m=P.me,md=m&&m.delta||[],gd=g.delta||[];
- $('k1').textContent=fmt(m?m.msgs:0);$('k2').textContent=fmt(m?m.reacts:0);$('k3').textContent=avgText(m?m.avg:0);
+ count($('k1'),m?m.msgs:0);count($('k2'),m?m.reacts:0);count($('k3'),m?m.avg:0,avgText);
  dlt('d1',md[0]);dlt('d2',md[1]);dlt('d3',md[2]);
  $('rank').textContent=m?`${m.rank} місце з ${m.of}`:'Немає повідомлень за цей період';
- $('medal').textContent=m?(['🏆','🥈','🥉'][m.rank-1]||''):'';
+ $('cream').classList.toggle('hidden',!(m&&m.rank<=creamCount(m.of)));
+ $('medal').innerHTML=m&&m.rank<=3?dollop(m.rank,42):'';
  const zero=P.labels.map(()=>0);
- charts.c1.data.labels=P.labels;charts.c1.data.datasets[0].data=m?m.series[0]:zero;charts.c1.data.datasets[1].data=m?m.series[1]:zero;charts.c1.update();
- $('r1').innerHTML=bars(m?m.reactions:[],'var(--accent)');
+ setChart(charts.c1,P.labels,m?m.series[metric.me==='msgs'?0:1]:zero,metric.me);
+ $('r1').innerHTML=bars(m?m.reactions:[],'var(--rea)');grow($('r1'));
 
- $('ck1').textContent=fmt(g.msgs);$('ck2').textContent=fmt(g.reacts);$('ck3').textContent=fmt(g.members);
+ count($('ck1'),g.msgs);count($('ck2'),g.reacts);count($('ck3'),g.members);
  dlt('cd1',gd[0]);dlt('cd2',gd[1]);dlt('cd3',gd[2],true);
- charts.c2.data.labels=P.labels;charts.c2.data.datasets[0].data=g.series[0];charts.c2.data.datasets[1].data=g.series[1];charts.c2.update();
- const bm=g.rating.length?Math.max(1,g.rating[0][2]):1;
- $('board').innerHTML=g.rating.length?g.rating.map(([id,n,r],i)=>{const me=id===DATA.user.id;return `<div class="row" style="${me?'background:var(--accent-soft)':''}"><span class="muted num" style="width:20px">${i+1}</span><div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:8px"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;${me?'font-weight:600':''}">${esc(n)}${me?' · ви':''}</span><span class="num" style="font-weight:600">${fmt(r)}</span></div><div class="bar" style="margin-top:6px"><i style="width:${r/bm*100}%;background:${me?'var(--accent)':'var(--other)'}"></i></div></div></div>`}).join(''):'<p class="empty">Поки немає</p>';
- $('r2').innerHTML=bars(g.reactions,'#f47230');
- const wmax=Math.max(...g.weekdays);charts.c3.data.datasets[0].data=g.weekdays;charts.c3.data.datasets[0].backgroundColor=g.weekdays.map(v=>v===wmax&&v>0?css('--accent'):css('--other'));charts.c3.update();
+ setChart(charts.c2,P.labels,g.series[metric.ch==='msgs'?0:1],metric.ch);
+ renderBoard(g);
+ $('r2').innerHTML=bars(g.reactions,'var(--rea)');grow($('r2'));
+ const wmax=Math.max(...g.weekdays);
+ setChart(charts.c3,['Пн','Вт','Ср','Чт','Пт','Сб','Нд'],g.weekdays,'msgs',g.weekdays.map(v=>v===wmax&&v>0?css('--msg'):css('--other')));
+}
+function renderBoard(g){
+ if(!g.rating.length){$('board').innerHTML='<div class="card"><p class="empty">Поки немає</p></div>';return}
+ const k=Math.min(g.rating.length,creamCount(g.members)),bm=Math.max(1,g.rating[0][2]);
+ const row=([id,n,r],i)=>{const me=id===DATA.user.id,top=i<k;
+  return `<div class="prow${me?' me':''}"><span class="rk num">${i<3?dollop(i+1,28):i+1}</span><div style="flex:1;min-width:0"><div class="nm"><span style="${me?'font-weight:700':''}">${esc(n)}${me?' · ви':''}</span><span class="num" style="font-weight:700">${fmt(r)}</span></div><div class="bar" style="margin-top:6px"><i data-w="${r/bm*100}" style="background:${me?'var(--accent)':top?'var(--accent-mid)':'var(--other)'}"></i></div></div></div>`};
+ const rows=g.rating.map(row);
+ $('board').innerHTML=`<div class="board"><div class="layer">${rows.slice(0,k).join('')}</div><div class="edge"><svg viewBox="0 0 400 16" preserveAspectRatio="none" aria-hidden="true"><path d="M0,0H400V5C370,15 340,3 300,9S230,15 190,8 120,2 85,9 30,14 0,7Z"/></svg><span class="tag">вершки</span></div><div class="rest">${rows.slice(k).join('')}</div></div>`;
+ grow($('board'));
 }
 
-function tab(t){cur=t;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));
- $('tab-me').classList.toggle('hidden',t!=='me');$('tab-ch').classList.toggle('hidden',t!=='ch');Object.values(charts).forEach(c=>c.resize());}
+// ---------- Навігація ----------
+function placeLine(){const b=$('periods').querySelector('button.on'),l=$('periods').querySelector('.line');if(!b||!b.offsetWidth)return;l.style.width=b.offsetWidth+'px';l.style.transform=`translateX(${b.offsetLeft}px)`}
+function tab(t){cur=t;const btns=[...document.querySelectorAll('#tabs button')];btns.forEach(x=>x.classList.toggle('on',x.dataset.t===t));
+ $('tabs').style.setProperty('--k',btns.findIndex(x=>x.dataset.t===t));
+ const sec=$(t==='me'?'tab-me':'tab-ch');$('tab-me').classList.toggle('hidden',t!=='me');$('tab-ch').classList.toggle('hidden',t!=='ch');
+ enter(sec);replay(sec);grow(sec)}
 function view(v){const set=v==='set';if(tg){set?tg.BackButton.show():tg.BackButton.hide()}
- $('nav').classList.toggle('hidden',set);$('gear').classList.toggle('hidden',set||!DATA.user.admin);$('tab-set').classList.toggle('hidden',!set);
- if(set){$('tab-me').classList.add('hidden');$('tab-ch').classList.add('hidden')}else tab(cur);}
-function sheet(title,html,btn){$('sTitle').textContent=title;$('sBody').innerHTML=html;$('sClose').textContent=btn||'Зрозуміло';$('overlay').classList.remove('hidden')}
+ $('nav').classList.toggle('hidden',set);$('gear').classList.toggle('hidden',set||!DATA.user.admin||DEMO);$('tab-set').classList.toggle('hidden',!set);
+ if(set){$('tab-me').classList.add('hidden');$('tab-ch').classList.add('hidden');enter($('tab-set'))}else{tab(cur);placeLine()}}
+function sheet(title,html,btn){$('sTitle').textContent=title;$('sBody').innerHTML=html;$('sClose').textContent=btn||'Зрозуміло';$('overlay').classList.add('open')}
+const sheetOpen=()=>$('overlay').classList.contains('open');
+const closeSheet=()=>$('overlay').classList.remove('open');
 function info(k){sheet(INFO[k][0],INFO[k][1])}
 
 // ---------- «Ваш рік у Вершках» ----------
 let WRAP=[],si=0;
 function buildWrap(w){
- const s=[[`Ваш ${w.year} у Вершках`,fmt(w.msgs),plural(w.msgs,'повідомлення','повідомлення','повідомлень')+' за рік']];
- if(w.month)s.push(['Найактивніший місяць',w.month[0],`${fmt(w.month[1])} ${plural(w.month[1],'повідомлення','повідомлення','повідомлень')}`]);
- if(w.reaction)s.push(['Реакція року',emo(w.reaction[0]),`${fmt(w.reaction[1])} ${plural(w.reaction[1],'раз','рази','разів')}`]);
- s.push(['Ваше місце',String(w.rank),`з ${w.of} ${plural(w.of,'учасника','учасників','учасників')} за реакціями`]);
- return s.map((x,i)=>[COLORS[i%COLORS.length],...x]);
+ const s=[{lbl:`Ваш ${w.year} у Вершках`,big:w.msgs,sub:plural(w.msgs,'повідомлення','повідомлення','повідомлень')+' за рік',num:true}];
+ if(w.month)s.push({lbl:'Найактивніший місяць',big:w.month[0],sub:`${fmt(w.month[1])} ${plural(w.month[1],'повідомлення','повідомлення','повідомлень')}`});
+ if(w.reaction)s.push({lbl:'Реакція року',big:emo(w.reaction[0]),sub:`${fmt(w.reaction[1])} ${plural(w.reaction[1],'раз','рази','разів')}`});
+ s.push({lbl:'Ваше місце',big:w.rank,sub:`з ${w.of} ${plural(w.of,'учасника','учасників','учасників')} за реакціями`,num:true,rank:w.rank});
+ return s.map((x,i)=>({...x,...SLIDES[i%SLIDES.length]}));
 }
-function story(i){si=i;const w=WRAP[i];$('story').style.background=w[0];
- $('sBars').innerHTML=WRAP.map((_,j)=>`<i class="${j<=i?'on':''}"></i>`).join('');
- $('storyBody').innerHTML=`<p class="lbl">${esc(w[1])}</p><p class="big">${esc(w[2])}</p><p class="sub">${esc(w[3])}</p>`;
- $('storyFoot').classList.toggle('hidden',i!==WRAP.length-1)}
-function openStory(i){['head','nav','tab-me','tab-ch','tab-set'].forEach(id=>$(id).classList.add('hidden'));$('story').classList.remove('hidden');if(tg)tg.BackButton.show();story(i||0)}
-function closeStory(){$('story').classList.add('hidden');$('head').classList.remove('hidden');view(cur)}
-$('story').onclick=e=>{if(e.target.closest('button'))return;const r=$('story').getBoundingClientRect();
- if(e.clientX-r.left<r.width/3){if(si>0)story(si-1)}else if(si<WRAP.length-1)story(si+1)};
+const BUBBLES=[[6,16,48],[74,20,78],[44,33,26],[84,52,40],[4,66,64],[56,72,30],[80,86,56],[28,90,36]];
+function bubbles(){$('bubbles').innerHTML=BUBBLES.map(([l,t,s],i)=>
+ `<span style="width:${s}px;height:${s}px;left:${l}%;top:${t}%;--t:${7+(i%4)*2.5}s;--x:${(i%2?1:-1)*(10+i*3)}px;animation-delay:-${i*1.7}s"></span>`).join('')}
+function story(i){si=i;const w=WRAP[i],st=$('story');st.style.setProperty('--sbg',w.bg);st.style.setProperty('--fg',w.fg);st.classList.remove('paused');
+ $('sBars').innerHTML=WRAP.map((_,j)=>`<i class="${j<i?'done':j===i?'cur':''}"><b></b></i>`).join('');
+ const big=w.num?'0':esc(w.big);
+ // Довгі слова (назва місяця) зменшуємо так, щоб вони вміщалися в один рядок.
+ const len=w.num?String(fmt(w.big)).length:[...String(w.big)].length;
+ const fs=Math.max(40,Math.min(76,Math.floor((st.clientWidth-56)/(len*0.66))));
+ $('storyBody').innerHTML=`<p class="lbl">${esc(w.lbl)}</p><p class="big" style="font-size:${fs}px">${w.rank&&w.rank<=3?`<span style="display:inline-flex;align-items:center;gap:14px"><span id="sNum">${big}</span>${dollop(w.rank,76,false)}</span>`:`<span id="sNum">${big}</span>`}</p><p class="sub">${esc(w.sub)}</p>`;
+ if(w.num){const el=$('sNum');el.dataset.v=0;setTimeout(()=>count(el,Number(w.big)),RM?0:180)}
+ $('storyFoot').classList.toggle('hidden',i!==WRAP.length-1);
+ const b=$('sBars').querySelector('i.cur b');if(b&&i<WRAP.length-1)b.addEventListener('animationend',()=>{if(si===i&&!$('story').classList.contains('hidden'))story(i+1)},{once:true});
+}
+function openStory(i){$('story').classList.remove('hidden');document.body.style.overflow='hidden';drips($('storyDrips'));bubbles();if(tg)tg.BackButton.show();story(i||0)}
+function closeStory(){$('story').classList.add('hidden');document.body.style.overflow='';view(cur)}
+let downAt=0;
+$('story').addEventListener('pointerdown',e=>{if(e.target.closest('button'))return;downAt=Date.now();$('story').classList.add('paused')});
+$('story').addEventListener('pointerup',e=>{if(e.target.closest('button')||!downAt)return;$('story').classList.remove('paused');const tap=Date.now()-downAt<250;downAt=0;if(!tap)return;
+ const r=$('story').getBoundingClientRect();if(e.clientX-r.left<r.width/3){if(si>0)story(si-1)}else if(si<WRAP.length-1)story(si+1)});
+$('story').addEventListener('pointercancel',()=>{downAt=0;$('story').classList.remove('paused')});
 $('storyX').onclick=closeStory;$('storyDone').onclick=closeStory;
-$('wrapBtn').onclick=()=>openStory(0);
+$('wrapBtn').onclick=()=>{haptic();openStory(0)};
 
-/** Картинка 1080×1920 з усіма картками року. */
+/** Картинка 1080×1920 для сторіс: шоколадний фон, кремова шапка з краплями, усі картки року. */
 function storyImage(){
- const c=document.createElement('canvas');c.width=1080;c.height=1920;const x=c.getContext('2d');
- const g=x.createLinearGradient(0,0,1080,1920);g.addColorStop(0,'#257de0');g.addColorStop(1,'#6a4ce2');x.fillStyle=g;x.fillRect(0,0,1080,1920);
- const font='-apple-system,"Segoe UI",Roboto,sans-serif';x.fillStyle='#fff';
- x.font=`600 56px ${font}`;x.fillText(`Мій ${DATA.wrap.year} у Вершках`,90,240);
- let y=480;
- for(const [lbl,big,sub] of WRAP.map((w,i)=>[i===0?'За рік':w[1],w[2],w[3]])){
-  x.globalAlpha=.85;x.font=`400 40px ${font}`;x.fillText(lbl,90,y);x.globalAlpha=1;
-  x.font=`700 120px ${font}`;x.fillText(big,90,y+130,900);x.font=`400 40px ${font}`;x.fillText(sub,90,y+195,900);y+=340;
+ const W=1080,H=1920,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d');
+ const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#5a3420');g.addColorStop(1,'#1f110a');x.fillStyle=g;x.fillRect(0,0,W,H);
+ for(const [bx,by,br,a] of [[900,620,230,.06],[150,1330,300,.05],[930,1700,170,.07]]){x.beginPath();x.arc(bx,by,br,0,Math.PI*2);x.fillStyle=`rgba(255,240,220,${a})`;x.fill()}
+ const cream='#f6e6cc',top=258;x.fillStyle=cream;x.fillRect(0,0,W,top+2);
+ for(const [fx,w,L] of [[.06,40,70],[.18,56,150],[.31,34,60],[.44,48,120],[.57,38,70],[.7,58,190],[.83,34,64],[.95,44,110]]){
+  const cx=fx*W,r=w/2,f=22;x.beginPath();x.moveTo(cx-r-f,top);x.bezierCurveTo(cx-r,top,cx-r,top+f*.6,cx-r,top+f*1.6);x.lineTo(cx-r,top+L-r);
+  x.arc(cx,top+L-r,r,Math.PI,0,true);x.lineTo(cx+r,top+f*1.6);x.bezierCurveTo(cx+r,top+f*.6,cx+r,top,cx+r+f,top);x.closePath();x.fill()}
+ const font='ui-rounded,"SF Pro Rounded","Segoe UI",Roboto,sans-serif';
+ x.fillStyle='#3a2618';x.font=`800 66px ${font}`;x.fillText(`Мій ${DATA.wrap.year} у Вершках`,90,150);
+ x.globalAlpha=.6;x.font=`600 36px ${font}`;x.fillText('Вершки суспільства · 13%',90,208);x.globalAlpha=1;
+ let y=530;
+ for(const w of WRAP){
+  x.fillStyle=cream;x.globalAlpha=.75;x.font=`500 40px ${font}`;x.fillText(w===WRAP[0]?'За рік':w.lbl,90,y);x.globalAlpha=1;
+  x.fillStyle='#f3c58b';x.font=`800 128px ${font}`;x.fillText(w.num?fmt(w.big):String(w.big),90,y+135,900);
+  x.fillStyle=cream;x.font=`500 40px ${font}`;x.fillText(w.sub,90,y+200,900);y+=320;
  }
+ x.fillStyle=cream;x.globalAlpha=.55;x.font=`600 34px ${font}`;x.textAlign='center';x.fillText('@vershkybot',W/2,1840);x.globalAlpha=1;
  return new Promise(r=>c.toBlob(r,'image/jpeg',0.9));
 }
 $('shareBtn').onclick=async()=>{
  const b=$('shareBtn');b.disabled=true;b.textContent='Готуємо…';
  try{const blob=await storyImage();const res=await api('/api/story',{method:'POST',headers:{'Content-Type':'image/jpeg'},body:blob});
   if(!res.ok)throw new Error(res.status);const {url}=await res.json();tg.shareToStory(url);}
- catch(e){tg.showAlert('Не вдалося підготувати картинку. Спробуйте пізніше.')}
+ catch(e){tg&&tg.showAlert('Не вдалося підготувати картинку. Спробуйте пізніше.')}
  finally{b.disabled=false;b.textContent='Поділитися в сторіс'}};
 
 // ---------- Імпорт історії ----------
@@ -308,7 +514,9 @@ $('file').onchange=async()=>{
  const f=$('file').files[0];if(!f)return;
  $('pickBtn').disabled=true;$('pickBtn').textContent='Читаємо файл…';
  let parsed;
- try{parsed=parseExport(JSON.parse(await f.text()),Number(DATA.groupId))}catch(e){parsed={error:'bad_file'}}
+ let mod;
+ try{mod=await importer()}catch(e){$('pickBtn').disabled=false;$('pickBtn').textContent='📄 Обрати файл';$('file').value='';return sheet('Не вдалося підготувати імпорт','<p>Перевірте інтернет і спробуйте ще раз.</p>')}
+ try{parsed=mod.parseExport(JSON.parse(await f.text()),Number(DATA.groupId))}catch(e){parsed={error:'bad_file'}}
  $('pickBtn').disabled=false;$('pickBtn').textContent='📄 Обрати файл';$('file').value='';
  if(parsed.error==='bad_file')return sheet('Не вдалося прочитати файл','<p>Оберіть файл result.json з експорту у форматі JSON.</p>');
  if(parsed.error==='wrong_chat')return sheet('Це експорт іншого чату',`<p>${parsed.title?`Файл з «${esc(parsed.title)}», а`:'У файлі немає цієї групи, а'} статистика — для «${esc(DATA.chat.title||'групи')}».</p>`);
@@ -327,7 +535,7 @@ $('authorsRow').onclick=()=>{const h=$('authors').classList.toggle('hidden');$('
 $('cancelBtn').onclick=resetImport;
 $('importBtn').onclick=async()=>{
  if($('importBtn').textContent==='Готово'){resetImport();view(cur);return}
- const parts=[...chunks(PARSED)],total=PARSED.messages.length;let done=0,added=0;
+ const parts=[...(await importer()).chunks(PARSED)],total=PARSED.messages.length;let done=0,added=0;
  $('importBtn').disabled=true;$('cancelBtn').classList.add('hidden');$('progress').classList.remove('hidden');$('pLabel').textContent='Імпортуємо…';
  const show=()=>{const p=Math.round(done/total*100);$('pBar').style.width=p+'%';$('pNum').textContent=p+'%'};show();
  for(const body of parts){
@@ -345,12 +553,18 @@ $('importBtn').onclick=async()=>{
 
 // ---------- Запуск ----------
 document.querySelectorAll('[data-info]').forEach(b=>b.onclick=e=>{e.stopPropagation();info(b.dataset.info)});
-$('sClose').onclick=()=>$('overlay').classList.add('hidden');
-$('overlay').onclick=e=>{if(e.target.id==='overlay')$('overlay').classList.add('hidden')};
-document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{period=b.dataset.p;document.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('on',x===b));render()});
-document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
-$('gear').onclick=()=>view('set');$('back').onclick=()=>view(cur);
-if(tg)tg.BackButton.onClick(()=>{if(!$('overlay').classList.contains('hidden'))$('overlay').classList.add('hidden');else if(!$('story').classList.contains('hidden'))closeStory();else view(cur)});
+$('sClose').onclick=closeSheet;
+$('overlay').onclick=e=>{if(e.target.id==='overlay')closeSheet()};
+document.querySelectorAll('#periods button').forEach(b=>b.onclick=()=>{if(b.dataset.p===period)return;haptic();period=b.dataset.p;
+ document.querySelectorAll('#periods button').forEach(x=>x.classList.toggle('on',x===b));placeLine();render()});
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{if(b.dataset.t===cur)return;haptic();tab(b.dataset.t)});
+document.querySelectorAll('.toggle').forEach(t=>t.querySelectorAll('button').forEach(b=>b.onclick=()=>{const who=t.dataset.for;if(metric[who]===b.dataset.m)return;haptic();
+ metric[who]=b.dataset.m;t.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));render()}));
+$('gear').onclick=()=>{haptic();view('set')};$('back').onclick=()=>view(cur);
+if(tg){
+ tg.BackButton.onClick(()=>{if(sheetOpen())closeSheet();else if(!$('story').classList.contains('hidden'))closeStory();else view(cur)});
+ tg.onEvent('themeChanged',()=>{applyTheme();charts=setupCharts();if(DATA)render()});
+}
 
 async function reload(){
  const res=await api('/api/stats');
@@ -358,13 +572,15 @@ async function reload(){
  DATA=await res.json();
  $('meName').textContent=DATA.user.name;$('ava').textContent=(DATA.user.name.trim()[0]||'?').toUpperCase();
  if(DATA.wrap){WRAP=buildWrap(DATA.wrap);$('wrapLabel').textContent=`Ваш ${DATA.wrap.year} у Вершках`;$('storyTitle').textContent=`Вершки ${DATA.wrap.year}`;
-  $('shareBtn').classList.toggle('hidden',!(tg.shareToStory&&tg.isVersionAtLeast&&tg.isVersionAtLeast('7.8')))}
+  $('wrapIcon').innerHTML=dollop(1,34);
+  $('shareBtn').classList.toggle('hidden',DEMO||!(tg&&tg.shareToStory&&tg.isVersionAtLeast&&tg.isVersionAtLeast('7.8')))}
  $('wrapBtn').classList.toggle('hidden',!DATA.wrap);
  render();
 }
 
 async function start(){
- if(!tg)return showState('<p>Статистика відкривається в Telegram.</p><p class="muted">Відкрийте бота @vershkybot і натисніть «Відкрити».</p>');
+ drips($('drips'));
+ if(!tg&&!DEMO)return showState('<p>Статистика відкривається в Telegram.</p><p class="muted">Відкрийте бота @vershkybot і натисніть «Відкрити».</p>');
  try{await reload()}catch(e){
   const s=e.status,b=e.body||{};
   if(s===403&&b.error==='not_member')return showState(`<p>Статистика доступна лише учасникам групи${b.chat?` «${esc(b.chat)}»`:''}.</p>`);
@@ -374,7 +590,7 @@ async function start(){
  }
  $('state').classList.add('hidden');$('nav').classList.remove('hidden');
  // Посилання t.me/vershkybot?startapp=group відкриває вкладку групи, ?startapp=wrap — підсумок року.
- const sp=tg.initDataUnsafe&&tg.initDataUnsafe.start_param;
+ const sp=tg?tg.initDataUnsafe&&tg.initDataUnsafe.start_param:qs.get('startapp');
  if(sp==='group')cur='ch';
  view('main');
  if(sp==='wrap'&&DATA.wrap)openStory(0);
