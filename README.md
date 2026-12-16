@@ -108,8 +108,8 @@ npm run stats
 - Відкрити можуть **лише учасники групи** `GROUP_ID`: сервер перевіряє підпис Telegram і питає Telegram,
   чи людина в групі.
 - Закритий режим для перевірки: у `wrangler.jsonc` змінна `APP_ACCESS` — `"members"` (усі учасники)
-  або Telegram ID через кому (лише ці люди). Решта бачить «Статистика скоро відкриється» і свій ID.
-  Після зміни — `wrangler deploy`.
+  або `"users"` (лише люди з секрету `APP_USERS`: Telegram ID через кому, задається
+  `npx wrangler secret put APP_USERS`, у репозиторій не потрапляє). Усі інші бачать «Coming Soon». Після зміни `APP_ACCESS` — `wrangler deploy`.
 - Посилання `https://t.me/vershkybot?startapp=group` відкриває вкладку групи,
   `?startapp=wrap` — підсумок року.
 

@@ -38,11 +38,12 @@ export async function handleApi(request: Request, env: Env, url: URL): Promise<R
   const user = await authenticate(request.headers.get("Authorization"), env.BOT_TOKEN);
   if (!user) return json({ error: "unauthorized" }, 401);
 
+  // Закритий режим: поки Mini App перевіряють, відкривають лише вказані люди; усі інші бачать «Coming Soon».
+  if (!canOpen(env, user.id)) return json({ error: "closed" }, 403);
+
   const member = await memberStatus(env, chatId, user.id);
   if (!member) return json({ error: "telegram_unavailable" }, 502);
   if (!member.isMember) return json({ error: "not_member", chat: await chatTitle(env, chatId) }, 403);
-  // Закритий режим: поки Mini App перевіряють, відкривають лише вказані люди; іншим показуємо їхній ID.
-  if (!canOpen(env.APP_ACCESS, user.id)) return json({ error: "closed", id: user.id }, 403);
 
   const route = `${request.method} ${url.pathname}`;
   if (route === "GET /api/stats") return stats(env, chatId, user, member.isAdmin);
@@ -54,10 +55,11 @@ export async function handleApi(request: Request, env: Env, url: URL): Promise<R
   return json({ error: "not_found" }, 404);
 }
 
-/** "members" або порожньо — відкривають усі учасники; інакше — лише Telegram ID зі списку через кому. */
-function canOpen(access: string | undefined, userId: number): boolean {
-  const list = (access ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-  return list.length === 0 || list.includes("members") || list.includes(String(userId));
+/** APP_ACCESS "members" або не задано — відкривають усі учасники; інакше — лише Telegram ID із секрету APP_USERS. */
+function canOpen(env: Env, userId: number): boolean {
+  const mode = (env.APP_ACCESS ?? "").trim();
+  if (mode === "" || mode === "members") return true;
+  return (env.APP_USERS ?? "").split(",").some((s) => s.trim() === String(userId));
 }
 
 // ---------- Перевірка initData ----------
