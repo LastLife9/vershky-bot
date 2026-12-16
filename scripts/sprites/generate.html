@@ -6,7 +6,7 @@
   посипка) рахуються трасуванням променів по полях відстаней, іскра — звичайним canvas.
   Край шапки (header) — смуга, що повторюється кожні 480 CSS px; зверху вона переходить у рівний колір шапки.
   Колір і місця крапель генератор пише в #meta (build-sprites.mjs друкує їх у консоль). Більшість спрайтів — один кадр, який сторінка
-  рухає CSS-трансформаціями; у кадрових (pipe, sprinkles) кадри стають у сітку (cols). Окремі шари
+  рухає CSS-трансформаціями; у кадрових (pour, splash) кадри стають у сітку (cols). Окремі шари
   (вишня, крапля) малюються разом із тінню на решті сцени, щоб лягати поверх неї без швів.
   Усе зберігається у WebP з прозорістю. Запускає scripts/build-sprites.mjs: ?only=<назва> малює один спрайт
   і кладе data:-URL у #out.
@@ -963,7 +963,7 @@ const only = qs.get('only');
 const t0 = performance.now();
 const names = only ? [only] : Object.keys(SPRITES);
 const result = {};
-// Налагодження: ?only=pipe&frame=30&size=640 — один великий кадр.
+// Налагодження: ?only=pour&frame=30&size=640 — один великий кадр.
 const debug = qs.has('frame') ? { frames: 1, cols: 1, t: Number(qs.get('frame')) / ((SPRITES[only].frames || 1) - 1 || 1), size: Number(qs.get('size') || 480) } : null;
 for (const n of names) result[n] = build(n, debug).toDataURL('image/webp', 0.86);
 document.getElementById('meta').textContent = JSON.stringify({
