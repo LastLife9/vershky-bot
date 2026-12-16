@@ -163,64 +163,144 @@ function dollopScene(t, withCherry) {
 const WHIP_CHERRY = { x: -0.02, y: 0.76, z: 0.05, r: 0.165 };
 /** На скільки вишня зрештою заглиблюється у вершки після удару. */
 const CHERRY_SINK = 0.16;
+/** Зубців у коронці від удару вишні; з намистини на кожному відривається велика бризка. */
+const CROWN_LOBES = 9;
+/** Висота коронки за часом після удару s (0…1): швидко здіймається, трохи тримається й опадає. */
+const crownAt = (s) => smoothstep(0, 0.1, s) * (1 - smoothstep(0.2, 0.55, s));
 /**
- * Бризки вершків після удару вишні: [кут навколо вишні (0 — праворуч, π/2 — до глядача), коли відриваються від коронки,
- * швидкість убік, швидкість угору, радіус]. Падають за дугою на нижчі яруси й лишаються там розплесканими.
+ * Бризки від удару вишні: [кут навколо вишні (0 — праворуч, π/2 — до глядача), коли відриваються,
+ * швидкість убік, швидкість угору, радіус]. Перші CROWN_LOBES — великі, з намистин на зубцях коронки;
+ * решта — дрібні й швидші, з її краю. Падають за дугою на нижчі яруси й лишаються там розплесканими.
  */
 const SPLASH_DROPS = [
-  [0.25, 0.09, 0.4, 0.95, 0.04], [0.95, 0.1, 0.34, 1.05, 0.046], [1.6, 0.08, 0.38, 0.9, 0.042], [2.25, 0.11, 0.36, 1.0, 0.046],
-  [2.95, 0.09, 0.4, 0.95, 0.04], [-1.0, 0.1, 0.38, 1.0, 0.04], [-2.3, 0.09, 0.38, 1.0, 0.04],
+  ...Array.from({ length: CROWN_LOBES }, (_, j) => [(TAU * j - 0.6) / CROWN_LOBES, 0.11 + 0.012 * (j % 3), 0.25 + 0.05 * ((j * 5) % 3), 0.8 + 0.12 * ((j * 7) % 3), 0.036 + 0.005 * (j % 2)]),
+  [0.35, 0.09, 0.42, 1.15, 0.02], [1.75, 0.1, 0.38, 1.1, 0.018], [3.1, 0.09, 0.42, 1.15, 0.02], [4.45, 0.1, 0.4, 1.05, 0.018], [5.6, 0.09, 0.38, 1.15, 0.02],
 ];
-const SPLASH_G = 6;
+const SPLASH_G = 6.5;
+
+// ---------- Струмінь вершків згори ----------
+/** Рівень кави в чашці. */
+const COFFEE_Y = -0.1;
+/** Товщина струменя вгорі (там, де його продовжує сторінка) і калюжка вершків на каві після удару. */
+const STREAM_R = 0.085;
+const MOUND = 0.17;
+/**
+ * Хід кадрів наливання за часом t від 0 до 1: HY — де крапля на кінці струменя в першому кадрі, YC — куди вона пірнає;
+ * T0 — удар об каву, T1 — струмінь ще б'є в середину (калюжка, бризки кави), T2 — перейшов до краю чашки,
+ * T3 — спіраль майже готова, і верхній кінець струменя входить у кадр, T4 — струмінь увесь ліг, далі кінчик.
+ * dur — тривалість наливання в секундах для руху бризок кави. Вузли KNOTS: [кадр, t] — швидкі місця отримують більше кадрів.
+ */
+const POUR = { HY: 0.62, YC: -0.12, T0: 0.09, T1: 0.22, T2: 0.29, T3: 0.87, T4: 0.885, dur: 1.36, frames: 64, knots: [[0, 0], [7, 0.09], [54, 0.87], [57, 0.885], [63, 1]] };
+/** Бризки кави від удару струменя: [кут, швидкість убік, швидкість угору, радіус, коли відриваються (с)]. */
+const COFFEE_DROPS = Array.from({ length: 11 }, (_, i) => [TAU * i / 11 + 0.25, 0.42 + 0.1 * ((i * 7) % 3), 1.05 + 0.2 * ((i * 5) % 3), 0.02 + 0.007 * (i % 3), 0.03 + 0.012 * (i % 3)]);
+const COFFEE_G = 6.5;
 
 /**
- * Чашка з карамельною глазур'ю. p — хід видавлювання від 0 до 1: насадка веде вершки спіраллю
- * знизу вгору, наприкінці піднімається й витягує кінчик. p < 0 — порожня чашка, cherry — вишня зверху.
- * hit — час після удару вишні від 0 (щойно торкнулася) до 1 (спокій): вишня трохи сплющується й заглиблюється,
- * вершки навколо здіймаються коронкою, з неї вилітають бризки, а лишається валик вершків довкола вишні.
+ * Струмінь: від A прямовисно вниз до коліна, далі кривою до B. Товщина від r0 угорі до r1 унизу,
+ * рубчики — від зірчастої насадки; head — кругла крапля на кінці (поки струмінь падає).
+ * T — напрям, куди вершки зараз лягають (горизонтальний), w — наскільки струмінь до нього підгинається:
+ * тоді внизу він заходить у кінець спіралі назустріч їй, як мотузка, а не втикається в неї. Рубчики — лише на прямій частині.
  */
-function whipScene(p, cherryOn = false, hit = null) {
+function streamDist(x, y, z, A, B, r0, r1, head, T = null, w = 0) {
+  const hr = head ? r0 * 1.2 : 0, pad = max(r0, r1) * 1.15 + hr + 0.2;
+  // Далеко від струменя досить відстані до коробки навколо нього (лише здалеку, щоб не псувати м'які тіні).
+  const ox = max(min(A[0], B[0]) - pad - x, x - max(A[0], B[0]) - pad), oy = max(B[1] - pad - y, y - A[1] - pad), oz = max(min(A[2], B[2]) - pad - z, z - max(A[2], B[2]) - pad);
+  const box = max(ox, max(oy, oz));
+  if (box > 0.45) return box;
+  const ky = B[1] + 0.42 * (A[1] - B[1]);
+  const P1 = [A[0], ky - 0.4 * (ky - B[1]), A[2]];
+  const tx = T ? T[0] * 0.16 * w : 0, tz = T ? T[1] * 0.16 * w : 0;
+  const P2 = [B[0] + tx, B[1] + mix(0.3 * (ky - B[1]), 0.03, w), B[2] + tz];
+  let best = 1e9, bs = 0, bx = 0, bz = 0;
+  // Пряма частина: від A до коліна (A[0], ky, A[2]).
+  {
+    const L = A[1] - ky, k = L > 1e-6 ? clamp((A[1] - y) / L, 0, 1) : 0;
+    best = hypot(x - A[0], y - (A[1] - L * k), z - A[2]); bs = 0.42 * k; bx = A[0]; bz = A[2];
+  }
+  // Крива від коліна до B (кубічна: прямовисно з коліна, унизу — уздовж T).
+  let px = A[0], py = ky, pz = A[2];
+  for (let i = 1; i <= 10; i++) {
+    const t = i / 10, u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, e = t * t * t;
+    const qx = (a + b) * A[0] + c * P2[0] + e * B[0], qy = a * ky + b * P1[1] + c * P2[1] + e * B[1], qz = (a + b) * A[2] + c * P2[2] + e * B[2];
+    const vx = qx - px, vy = qy - py, vz = qz - pz, wx = x - px, wy = y - py, wz = z - pz;
+    const k = clamp((wx * vx + wy * vy + wz * vz) / max(vx * vx + vy * vy + vz * vz, 1e-9), 0, 1);
+    const nx = px + vx * k, ny = py + vy * k, nz = pz + vz * k, d = hypot(x - nx, y - ny, z - nz);
+    if (d < best) { best = d; bs = 0.42 + 0.58 * (i - 1 + k) / 10; bx = nx; bz = nz; }
+    px = qx; py = qy; pz = qz;
+  }
+  const r = mix(r0, r1, smoothstep(0.5, 1, bs));
+  let d = best - r * (1 + 0.13 * (1 - smoothstep(0.36, 0.8, bs)) * cos(7 * atan2(z - bz, x - bx)));
+  if (head) d = smin(d, hypot(x - B[0], y - B[1], z - B[2]) - hr, 0.03);
+  return d;
+}
+
+/**
+ * Чашка з карамельною глазур'ю. p — хід наливання від 0 до 1: вершки лягають спіраллю знизу вгору,
+ * наприкінці витягується кінчик; p < 0 — порожня чашка, cherry — вишня зверху.
+ * hit — час після удару вишні від 0 (щойно торкнулася) до 1 (спокій): вишня трохи сплющується й заглиблюється,
+ * вершки навколо здіймаються коронкою з намистинами на зубцях, намистини відриваються бризками,
+ * а довкола вишні лишається валик. pour — струмінь, калюжка й бризки кави для кадрів наливання (pourScene).
+ */
+function whipScene(p, cherryOn = false, hit = null, pour = null) {
   const u = clamp(p / 0.86, 0, 1);
-  // Насадка рушає плавно, далі йде рівно й плавно зупиняється.
+  // Спіраль рушає плавно, далі йде рівно й плавно зупиняється.
   const g = p < 0 ? 0 : mix(u, 0.5 - 0.5 * cos(PI * u), 0.55);
   const S = { y0: 0.04, h: 0.2, turns: 2.9 * g, total: 2.9, R0: 0.52, rt0: 0.165, rt1: 0.08, ridge: 0.14, rot: 2.4 };
   const top = S.y0 + 2.9 * S.h;
   const tipK = p < 0 ? 0 : smoothstep(0.8, 1, p);
   // Серцевина росте разом зі спіраллю, без стрибка.
   const coreK = smoothstep(0.55, 1.6, S.turns);
+  // Калюжка вершків посередині, куди спершу б'є струмінь (під готовими вершками її не видно).
+  const mound = pour ? pour.mound : p >= 0 ? MOUND : 0;
   // Чашка: дно y=-0.78, вінця y=-0.02, радіуси знизу 0.45 і зверху 0.66.
   const yb = -0.78, yt = -0.02, Rb = 0.45, Rt = 0.66, hc = yt - yb, wall = 0.05, rr = 0.035;
   const cosA = hc / hypot(hc, Rt - Rb);
-  /** Самі вершки (спіраль, серцевина, кінчик), без слідів удару. */
+  /** Самі вершки (спіраль, серцевина, кінчик, калюжка), без струменя й слідів удару. */
   const creamAt = (x, y, z) => {
-    const cyy = y - yt + 0.09;
-    let c = swirl(x, cyy, z, S);
-    if (coreK > 0.001) {
-      const r1 = 0.26 * coreK, r2 = 0.05 * coreK;
-      c = smin(c, roundCone(x, cyy - 0.26, z, r1, r2, max(r1 - r2 + 0.02, S.turns * S.h * 0.95 - 0.26)), 0.05);
+    let c = 1e9;
+    if (S.turns > 0) {
+      const cyy = y - yt + 0.09;
+      c = swirl(x, cyy, z, S);
+      if (coreK > 0.001) {
+        const r1 = 0.26 * coreK, r2 = 0.05 * coreK, cb = 0.26 * coreK;
+        c = smin(c, roundCone(x, cyy - cb, z, r1, r2, max(r1 - r2 + 0.02, S.turns * S.h * 0.95 - cb)), 0.05);
+      }
+      if (tipK > 0.01) {
+        const ty = cyy - (top - 0.08);
+        const tx = x - 0.14 * clamp(ty / 0.22, 0, 1) ** 2;
+        c = smin(c, roundCone(tx, ty, z, 0.11 * tipK, 0.02 * tipK, 0.22 * tipK + 0.001), 0.04);
+      }
     }
-    if (tipK > 0.01) {
-      const ty = cyy - (top - 0.08);
-      const tx = x - 0.14 * clamp(ty / 0.22, 0, 1) ** 2;
-      c = smin(c, roundCone(tx, ty, z, 0.11 * tipK, 0.02 * tipK, 0.22 * tipK + 0.001), 0.04);
+    if (mound > 0.001) {
+      // Купка, складена зі струменя: опукла, з витками.
+      const mr = hypot(x, z);
+      c = smin(c, (hypot(x, (y - COFFEE_Y) * 1.45, z) - mound * (1 + 0.07 * cos(7 * atan2(z, x) + 30 * mr))) / 1.45, 0.05);
     }
     return c;
   };
+  // Де зараз лягають вершки (кінець спіралі) і верх кінчика — туди веде струмінь.
+  const rc = cos(S.rot), rs = sin(S.rot), ue = S.turns / S.total, Re = S.R0 * (1 - 0.86 * ue), the = S.turns * TAU;
+  const erx = Re * cos(the), erz = Re * sin(the), er = mix(S.rt0, S.rt1, ue) * min(1, max(S.turns, 0.05) / 0.2);
+  const end = [erx * rc - erz * rs, S.y0 + S.turns * S.h - 0.11, erx * rs + erz * rc];
+  const tipTop = [0.14 * tipK, top - 0.19 + 0.22 * tipK, 0];
   // Удар вишні: де вона зараз, як сплющена, висота коронки й де бризки.
   const C = WHIP_CHERRY;
   let H = null;
   if (cherryOn && hit > 0) {
     const s = hit;
     const cyAt = (t) => C.y - CHERRY_SINK * (1 - exp(-7 * t) * cos(9 * t));
+    const base = (t) => cyAt(t) - 0.55 * C.r;
     const cy = cyAt(s);
     const sq = 1 - 0.1 * sin(PI * clamp(s / 0.22, 0, 1));
     const Rc = 0.13;
-    const base = (t) => cyAt(t) - 0.55 * C.r;
     const drops = [];
-    for (const [a, s0, vh, vy, r] of SPLASH_DROPS) {
+    SPLASH_DROPS.forEach(([a, s0, vh, vy, r], j) => {
       const tau = s - s0;
-      if (tau <= 0) continue;
-      const ca = cos(a), sa = sin(a), rho0 = Rc + 0.04, y0 = base(s0) + 0.07;
+      if (tau <= 0) return;
+      // Великі бризки — намистини з верхівок зубців, дрібні — з краю коронки.
+      const k0 = crownAt(s0), big = j < CROWN_LOBES;
+      const rho0 = Rc + 0.025 + (big ? 0.08 : 0.05) * k0, y0 = base(s0) + (big ? 0.216 : 0.1) * k0;
+      const ca = cos(a), sa = sin(a);
       const at = (t) => { const rho = rho0 + vh * t; return [C.x + rho * ca, y0 + vy * t - 0.5 * SPLASH_G * t * t, C.z + rho * sa]; };
       // Де бризка впаде на вершки (або зникне, якщо пролетить повз).
       let land = 9, lp = null;
@@ -229,14 +309,19 @@ function whipScene(p, cherryOn = false, hit = null) {
         if (hypot(qx, qz) > 0.62 || qy < -0.1) { land = t; lp = null; break; }
         if (creamAt(qx, qy, qz) < r * 0.45) { land = t; lp = [qx, qy - r * 0.25, qz]; break; }
       }
-      if (tau >= land) { if (lp) drops.push({ landed: true, p: lp, r, k: smoothstep(0, 0.08, tau - land) }); continue; }
-      drops.push({ landed: false, p: at(tau), q: at(max(0, tau - 0.015)), r });
-    }
-    H = { cy, sq, Rc, yb: cy - 0.55 * C.r, grow: smoothstep(0, 0.16, s), crown: smoothstep(0, 0.1, s) * (1 - smoothstep(0.14, 0.5, s)), drops };
+      if (tau >= land) { if (lp) drops.push({ landed: true, p: lp, r, k: smoothstep(0, 0.08, tau - land) }); return; }
+      // У польоті бризка витягнута вздовж руху: спершу хвостиком від коронки, далі коротко.
+      const P = at(tau), Q = at(max(0, tau - 0.02)), L = hypot(P[0] - Q[0], P[1] - Q[1], P[2] - Q[2]) || 1, l = min(L, 0.8 * r) / L;
+      drops.push({ landed: false, p: P, q: [P[0] + (Q[0] - P[0]) * l, P[1] + (Q[1] - P[1]) * l, P[2] + (Q[2] - P[2]) * l], r });
+    });
+    // Намистини на зубцях: ростуть із коронкою й зникають, коли з них відривається бризка.
+    const beads = Array.from({ length: CROWN_LOBES }, (_, j) => 1 - smoothstep(SPLASH_DROPS[j][1] - 0.025, SPLASH_DROPS[j][1], s));
+    H = { cy, sq, Rc, yb: cy - 0.55 * C.r, grow: smoothstep(0, 0.16, s), crown: crownAt(s), beads, drops };
   }
   return {
     bound: [0, -0.05, 0, 1.55],
     ground: -0.9,
+    end, endR: er, tipTop,
     // М'якші тіні: тепле небо, світліші западини й тіні — без чорних провалів.
     skyc: [1.0, 0.93, 0.84],
     aoMin: 0.5,
@@ -258,7 +343,21 @@ function whipScene(p, cherryOn = false, hit = null) {
       // Блюдце.
       const sd = hypot(max(r - 0.86, 0), max(abs(y + 0.84) - 0.012, 0)) - 0.03 + 0.03 * (1 - clamp(r / 0.86, 0, 1));
       if (sd < d) { d = sd; M = 6; }
-      const coffee = max((r - (R - wall) + 0.004) * cosA, max(y + 0.1, yb + 0.07 - y));
+      // Кава; після удару струменя по ній біжать кільця, здіймається коронка й летять бризки.
+      let surf = COFFEE_Y;
+      if (pour && pour.wave > 0) {
+        const behind = pour.wave - r;
+        if (behind > 0) surf += 0.012 * pour.waveK * sin(38 * behind) * exp(-behind * 5);
+      }
+      let coffee = max((r - (R - wall) + 0.004) * cosA, max(y - surf, yb + 0.07 - y));
+      if (pour && pour.crown) {
+        const K = pour.crown, th = atan2(z, x);
+        const ax = K.rho, bx = ax + 0.05 * K.k, by = COFFEE_Y + K.h * (1 + 0.4 * cos(9 * th + 0.3));
+        const vx = bx - ax, vy = by - COFFEE_Y, wx = r - ax, wy = y - COFFEE_Y;
+        const tt = clamp((wx * vx + wy * vy) / max(vx * vx + vy * vy, 1e-9), 0, 1);
+        coffee = smin(coffee, hypot(wx - vx * tt, wy - vy * tt) - (0.01 + 0.012 * K.k * (1 - 0.5 * tt)), 0.02);
+      }
+      if (pour) for (const D of pour.cdrops) coffee = min(coffee, segment(x, y, z, D.q[0], D.q[1], D.q[2], D.p[0], D.p[1], D.p[2], D.r));
       if (coffee < d) { d = coffee; M = 5; }
       // Вишня (після удару — трохи сплющена від низу) і куля без хвостика, якою вона розсуває вершки.
       let dc = 1e9, sph = 1e9, mc = 2;
@@ -272,39 +371,123 @@ function whipScene(p, cherryOn = false, hit = null) {
         } else dc = cherry(x, y, z, C.x, C.y, C.z, C.r, 1);
         mc = M; M = m0; // cherry() ставить матеріал вишні чи хвостика; його беремо, лише якщо вишня ближча
       }
-      // Вершки.
-      if (S.turns > 0) {
-        let c = creamAt(x, y, z);
-        if (H) {
-          // Вишня розсуває вершки; витіснене стає валиком довкола неї, на мить — коронкою з зубцями.
-          c = smax(c, -(sph - 0.004), 0.02);
-          const px = x - C.x, pz = z - C.z, rho = hypot(px, pz), th = atan2(pz, px);
-          const collar = hypot(rho - H.Rc, y - H.yb) - 0.042 * H.grow * (1 + 0.12 * cos(6 * th + 1.3));
-          c = smin(c, collar, 0.035);
-          if (H.crown > 0.01) {
-            const k = H.crown, ax = H.Rc, ay = H.yb;
-            const bx = ax + 0.05 * k, byy = ay + 0.12 * k * (1 + 0.4 * cos(8 * th + 0.6));
-            const vx = bx - ax, vy = byy - ay, wx = rho - ax, wy = y - ay;
-            const tt = clamp((wx * vx + wy * vy) / max(vx * vx + vy * vy, 1e-9), 0, 1);
-            c = smin(c, hypot(wx - vx * tt, wy - vy * tt) - (0.008 + 0.022 * (1 - 0.3 * k)), 0.02);
-          }
-          for (const D of H.drops) {
-            let e;
-            if (D.landed) {
-              const f = mix(1, 1.35, D.k), rr2 = D.r * mix(1, 1.1, D.k);
-              e = (hypot(x - D.p[0], (y - D.p[1]) * f, z - D.p[2]) - rr2) / f;
-            } else e = segment(x, y, z, D.q[0], D.q[1], D.q[2], D.p[0], D.p[1], D.p[2], D.r);
-            c = smin(c, e, 0.02);
+      // Вершки і струмінь.
+      let c = creamAt(x, y, z);
+      if (pour && pour.r0 > 0) c = smin(c, streamDist(x, y, z, pour.A, pour.B, pour.r0, pour.r1, pour.head, pour.T, pour.w), 0.04);
+      if (H) {
+        // Вишня розсуває вершки; витіснене стає валиком довкола неї, на мить — тонкою коронкою з зубцями й намистинами.
+        c = smax(c, -(sph - 0.004), 0.02);
+        const px = x - C.x, pz = z - C.z, rho = hypot(px, pz), th = atan2(pz, px);
+        const collar = hypot(rho - H.Rc, y - H.yb) - 0.042 * H.grow * (1 + 0.12 * cos(6 * th + 1.3));
+        c = smin(c, collar, 0.035);
+        if (H.crown > 0.01) {
+          const k = H.crown, ax = H.Rc + 0.025, ay = H.yb;
+          const bx = ax + 0.08 * k, byy = ay + 0.16 * k * (1 + 0.35 * cos(CROWN_LOBES * th + 0.6));
+          const vx = bx - ax, vy = byy - ay, wx = rho - ax, wy = y - ay;
+          const tt = clamp((wx * vx + wy * vy) / max(vx * vx + vy * vy, 1e-9), 0, 1);
+          c = smin(c, hypot(wx - vx * tt, wy - vy * tt) - (0.006 + 0.018 * (1 - 0.6 * tt)), 0.02);
+          const j = ((Math.round((th * CROWN_LOBES + 0.6) / TAU) % CROWN_LOBES) + CROWN_LOBES) % CROWN_LOBES;
+          const br = 0.03 * k * H.beads[j];
+          if (br > 0.002) {
+            const ta = (TAU * j - 0.6) / CROWN_LOBES, rb = ax + 0.08 * k;
+            c = smin(c, hypot(x - C.x - rb * cos(ta), y - ay - 0.216 * k, z - C.z - rb * sin(ta)) - br, 0.015);
           }
         }
-        if (c < d) { d = smin(d, c, 0.02); M = 1; }
+        for (const D of H.drops) {
+          let e;
+          if (D.landed) {
+            const f = mix(1, 1.35, D.k), rr2 = D.r * mix(1, 1.1, D.k);
+            e = (hypot(x - D.p[0], (y - D.p[1]) * f, z - D.p[2]) - rr2) / f;
+          } else e = segment(x, y, z, D.q[0], D.q[1], D.q[2], D.p[0], D.p[1], D.p[2], D.r);
+          c = smin(c, e, 0.02);
+        }
       }
+      if (c < d) { d = smin(d, c, 0.02); M = 1; }
       if (cherryOn) {
         if (dc < d) { d = dc; M = mc; }
       }
       return d * 0.85;
     },
   };
+}
+
+/** Куди перспективна камера cam ставить точку (x, y, z) у квадратному кадрі: [стовпчик, рядок] у частках кадру, від лівого верхнього кута. */
+function proj(cam, x, y, z) {
+  const [fx, fy, fz] = norm3(cam.target[0] - cam.eye[0], cam.target[1] - cam.eye[1], cam.target[2] - cam.eye[2]);
+  const [rx, , rz] = norm3(-fz, 0, fx);
+  const ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
+  const px = x - cam.eye[0], py = y - cam.eye[1], pz = z - cam.eye[2];
+  const depth = px * fx + py * fy + pz * fz, up = px * ux + py * uy + pz * uz, right = px * rx + pz * rz, tn = Math.tan((cam.fov * PI) / 360);
+  return [(1 + right / depth / tn) / 2, (1 - up / depth / tn) / 2];
+}
+/** Висота y на осі чашки (x = z = 0), яку камера ставить у рядок row (частка висоти кадру). */
+function axisY(cam, row) {
+  let lo = -2, hi = 3;
+  for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (proj(cam, 0, m, 0)[1] > row) lo = m; else hi = m; }
+  return (lo + hi) / 2;
+}
+
+/** Час t наливання (0…1) для кадру φ (0…1): кадри розкладені за вузлами POUR.knots. */
+function pourT(phi) {
+  const f = phi * (POUR.frames - 1), K = POUR.knots;
+  for (let i = 1; i < K.length; i++) if (f <= K[i][0]) return mix(K[i - 1][1], K[i][1], (f - K[i - 1][0]) / (K[i][0] - K[i - 1][0]));
+  return 1;
+}
+
+/**
+ * Кадр наливання, t — час від 0 до 1 (див. POUR). Струмінь, що вже ллється згори (вище кадру його продовжує сторінка),
+ * падає краплею в каву посередині: кава розходиться кільцями, здіймається коронкою й розлітається бризками,
+ * на каві росте калюжка вершків. Далі струмінь переходить до краю чашки й укладає спіраль знизу вгору;
+ * наприкінці верхній кінець струменя падає в чашку, і вершки витягуються кінчиком.
+ * AY — висота верхнього краю кадру на осі чашки: вище нього струмінь малює сторінка.
+ */
+function pourScene(t, AY) {
+  const { HY, YC, T0, T1, T2, T3, T4, dur } = POUR;
+  const p = t < T2 ? -1 : t < T3 ? 0.86 * (t - T2) / (T3 - T2) : 0.86 + 0.14 * (t - T3) / (1 - T3);
+  const mound = t < T0 ? 0 : MOUND * smoothstep(0, 1, (t - T0) / (T2 - T0));
+  const sc = whipScene(p);
+  const mtop = [0, COFFEE_Y + (mound / 1.45) * 0.7, 0];
+  let A = [0, AY + 0.05, 0], B, r1 = STREAM_R, head = false, r0 = STREAM_R, w = 0;
+  // Куди рухається кінець спіралі (по горизонталі): туди струмінь лягає мотузкою.
+  const lay = (q) => { const a = whipScene(q).end, b = whipScene(q + 0.004).end, l = hypot(b[0] - a[0], b[2] - a[2]) || 1; return [(b[0] - a[0]) / l, (b[2] - a[2]) / l]; };
+  const T = lay(clamp(p, 0, 0.85));
+  if (t < T0) {
+    // Крапля на кінці струменя пірнає в каву майже з рівною швидкістю (k — частка лінійного руху).
+    const v = t / T0, k = 12;
+    B = [0, HY - (HY - YC) * (v * k + v * v) / (1 + k), 0];
+    head = true;
+  } else if (t < T1) B = mtop;
+  else if (t < T2) {
+    const k = smoothstep(0, 1, (t - T1) / (T2 - T1)), e = whipScene(0).end;
+    B = [mix(mtop[0], e[0], k), mix(mtop[1], e[1], k), mix(mtop[2], e[2], k)];
+    w = k; r1 = mix(STREAM_R, max(0.07, 0.75 * whipScene(0).endR), k);
+  } else if (t < T3) { B = sc.end; r1 = max(0.07, 0.75 * sc.endR); w = 1; }
+  else if (t < T4) {
+    // Хвіст: верхній кінець падає від краю кадру до вершків, струмінь тоншає.
+    const v = (t - T3) / (T4 - T3), e = whipScene(0.86).end, k = smoothstep(0, 1, v);
+    B = [mix(e[0], sc.tipTop[0], k), mix(e[1], sc.tipTop[1], k), mix(e[2], sc.tipTop[2], k)];
+    A = [0, mix(AY, B[1], v), 0];
+    r0 = STREAM_R * (1 - 0.3 * v); r1 = 0.07 * (1 - 0.3 * v); w = 1 - k;
+  } else r0 = 0;
+  // Кава після удару (tau — секунди від удару): кільця, коронка, бризки.
+  const tau = (t - T0) * dur;
+  let crown = null, wave = 0, waveK = 0;
+  const cdrops = [];
+  if (tau > 0) {
+    const ring = (q) => 0.12 + 0.55 * q, ck = (q) => sin(PI * clamp(q / 0.32, 0, 1));
+    if (tau < 0.32) crown = { rho: ring(tau), h: 0.1 * ck(tau), k: ck(tau) };
+    wave = ring(tau) + 0.04; waveK = exp(-2.2 * tau);
+    for (const [a, vh, vy, dr, t0] of COFFEE_DROPS) {
+      const q = tau - t0;
+      if (q <= 0) continue;
+      const rho0 = ring(t0) + 0.03, y0 = COFFEE_Y + 0.1 * ck(t0);
+      const at = (s) => { const rho = rho0 + vh * s; return [rho * cos(a), y0 + vy * s - 0.5 * COFFEE_G * s * s, rho * sin(a)]; };
+      const P = at(q);
+      if (P[1] < COFFEE_Y - dr || hypot(P[0], P[2]) > 0.58) continue;
+      cdrops.push({ p: P, q: at(max(0, q - 0.012)), r: dr });
+    }
+  }
+  return whipScene(p, false, null, { A, B, r0, r1, head, T, w, mound, crown, wave, waveK, cdrops });
 }
 
 /** Вишня, що обертається (для частинок у сторіс). */
@@ -651,7 +834,7 @@ function sparkleFrame(ctx, w, t) {
 
 // ---------- Збирання ----------
 // Більшість спрайтів — один кадр: рух робить сама сторінка (CSS-перетворення йдуть з частотою екрана).
-// Кадрами малюється лише те, що змінює форму: вершки, які видавлюють у чашку (pipe).
+// Кадрами малюється лише те, що змінює форму: наливання вершків у чашку (pour) і удар вишні (splash).
 const DOLLOP_CAM = { eye: [0, 1.3, 3.4], target: [0, 0.68, 0], fov: 33 };
 const HEADER_CAM = { eye: [HP / 2, 0.55, 6], target: [HP / 2, -0.25, 0], ortho: HP / 2 };
 const LOGO_CAM = { eye: [0, 0.5, 8], target: [0, 0, 0], ortho: 6.4 };
@@ -664,18 +847,37 @@ function projectRow(cam, y, z, w, h) {
   return (h / w - sy / cam.ortho) * w / 2;
 }
 const CUP_CAM = { eye: [0, 1.25, 3.7], target: [0, -0.05, 0], fov: 40 };
+/** Кадр чашки — CUP px; ділянки шарів задано в пікселях цього кадру, щоб сторінка ставила їх без зсуву. */
+const CUP = 448, cupCrop = (...v) => v.map((q) => q / CUP);
+const POUR_CROP = cupCrop(112, 94, 336, 274);
+/** Висота верхнього краю кадрів наливання на осі чашки: вище нього струмінь малює сторінка. */
+const POUR_AY = axisY(CUP_CAM, POUR_CROP[1]);
+/**
+ * Що сторінці треба знати про струмінь (у частках кадру чашки): швидкість краплі в першому кадрі й верхнього кінця
+ * на хвості (за одиницю t), де в кадрі 0 закінчується крапля і де стовпчик струменя.
+ */
+function pourNote() {
+  const { HY, YC, T0, T3, T4 } = POUR, rowAt = (y) => proj(CUP_CAM, 0, y, 0)[1], e = 1e-4, k = 12;
+  const headV = ((rowAt(HY - e) - rowAt(HY)) / e) * (HY - YC) * k / ((1 + k) * T0);
+  const tailEnd = whipScene(0.86).end[1];
+  return {
+    ay: +POUR_AY.toFixed(4), headV: +headV.toFixed(4), tailV: +((rowAt(tailEnd) - POUR_CROP[1]) / (T4 - T3)).toFixed(4),
+    headBottomPx: +(rowAt(HY - STREAM_R * 1.2) * CUP).toFixed(1),
+    streamPx: [proj(CUP_CAM, -STREAM_R * 1.2, POUR_AY, 0)[0] * CUP, proj(CUP_CAM, STREAM_R * 1.2, POUR_AY, 0)[0] * CUP].map((v) => +v.toFixed(1)),
+  };
+}
 const SPRITES = {
   // Шапка вершків і окремо вишня на ній (з тінню на вершках) — щоб вишня могла хитатися сама.
   dollop: { size: 320, cam: DOLLOP_CAM, make: () => dollopScene(0, false) },
   'dollop-cherry': { size: 320, cam: DOLLOP_CAM, make: () => dollopScene(0, true), layer: { mats: [2, 3], base: dollopScene(0, false) } },
   hero: { size: 512, cam: DOLLOP_CAM, make: () => dollopScene(0, true) },
-  // Завантаження: порожня чашка, кадри вершків (з тінню на каву й чашку), вишня і її тінь на вершках.
-  cup: { size: 384, cam: CUP_CAM, make: () => whipScene(-1) },
-  pipe: { size: 384, frames: 60, cols: 10, crop: [0.25, 0.21, 0.75, 0.61], cam: CUP_CAM, make: (t) => whipScene(t), layer: { mats: [1], base: whipScene(-1), shadow: 0.6, tint: [92, 42, 12] } },
-  drop: { size: 384, crop: [0.38, 0.05, 0.62, 0.3], cam: CUP_CAM, make: () => whipScene(1, true), layer: { mats: [2, 3], base: whipScene(1), mode: 'color' } },
-  'drop-shadow': { size: 384, crop: [0.38, 0.05, 0.62, 0.3], cam: CUP_CAM, make: () => whipScene(1, true), layer: { mats: [2, 3], base: whipScene(1), mode: 'shadow', shadow: 0.55, tint: [150, 70, 22] } },
-  // Удар вишні: кадри вершків разом із вишнею й бризками (з тінню на каву й чашку) — заміняють останній кадр pipe.
-  splash: { size: 384, frames: 30, cols: 10, crop: [0.25, 0.04, 0.75, 0.61], cam: CUP_CAM, make: (t) => whipScene(1, true, t), layer: { mats: [1, 2, 3], base: whipScene(-1), shadow: 0.6, tint: [92, 42, 12] } },
+  // Завантаження: порожня чашка, кадри наливання (вершки й кава, з тінню на чашку), вишня і її тінь на вершках.
+  cup: { size: CUP, cam: CUP_CAM, make: () => whipScene(-1) },
+  pour: { size: CUP, frames: POUR.frames, cols: 8, crop: POUR_CROP, cam: CUP_CAM, make: (phi) => pourScene(pourT(phi), POUR_AY), layer: { mats: [1, 5], base: whipScene(-1), shadow: 0.6, tint: [92, 42, 12] }, note: pourNote },
+  drop: { size: CUP, crop: cupCrop(170, 22, 278, 134), cam: CUP_CAM, make: () => whipScene(1, true), layer: { mats: [2, 3], base: whipScene(1), mode: 'color' } },
+  'drop-shadow': { size: CUP, crop: cupCrop(170, 22, 278, 134), cam: CUP_CAM, make: () => whipScene(1, true), layer: { mats: [2, 3], base: whipScene(1), mode: 'shadow', shadow: 0.55, tint: [150, 70, 22] } },
+  // Удар вишні: кадри вершків і кави разом із вишнею й бризками (з тінню на чашку) — заміняють останній кадр pour.
+  splash: { size: CUP, frames: 30, cols: 10, crop: cupCrop(112, 18, 336, 273), cam: CUP_CAM, make: (t) => whipScene(1, true, t), layer: { mats: [1, 2, 3, 5], base: whipScene(-1), shadow: 0.6, tint: [92, 42, 12] } },
   // Частинки для сторіс.
   berry: { size: 160, cam: { eye: [0, 0.25, 2.4], target: [0, 0.12, 0], fov: 30 }, make: () => berryScene(0.06) },
   sprinkles: { size: 96, frames: 5, cam: { eye: [0, 0, 2.2], target: [0, 0, 0], fov: 30 }, make: (t, f) => sprinkleScene((0.55 - f * 0.7) / PI, f) },
@@ -752,6 +954,7 @@ function build(name, debug) {
     else bctx.putImageData(renderFrame(spec.make(t, f), spec.cam, w, { crop: spec.crop, layer: spec.layer }), 0, 0);
     out.drawImage(big, 0, 0, big.width, big.height, (f % cols) * cw, Math.floor(f / cols) * ch, cw, ch);
   }
+  if (spec.note) NOTES[name] = spec.note();
   return sheet;
 }
 
