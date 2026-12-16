@@ -421,6 +421,14 @@ check(
   JSON.stringify({ before: pick(before?.all?.group), after: pick(s?.periods?.all?.group), rating: s?.periods?.all?.group?.rating }),
 );
 check("бот не отримує нагород", ![50, 51, 52].some((id) => Object.values(s?.awards ?? {}).some((list) => list.some((h) => h[0] === id))), JSON.stringify(s?.awards));
+// Акаунт, яким керує програма: для Telegram це людина, але в базі він уже позначений ботом — позначка лишається.
+await message(GROUP, { id: 50, is_bot: false, first_name: "Цитатник" }, 981, now - 10);
+s = await stats(ALICE);
+check(
+  "живе повідомлення не знімає позначку бота",
+  s?.periods?.week?.group?.msgs === before?.week?.group?.msgs && !ids(s.periods.week).includes(50),
+  JSON.stringify({ before: pick(before?.week?.group), after: pick(s?.periods?.week?.group) }),
+);
 
 // ---------- Перехід у супергрупу ----------
 console.log("Перехід звичайної групи в супергрупу");

@@ -9,13 +9,16 @@ export interface Sender {
 
 function upsertSender(db: D1Database, sender: Sender, date: number): D1PreparedStatement {
   // Пише в базу лише тоді, коли ім'я змінилося: економить ліміт записів D1.
-  // Наживо бот бачить лише людей і канали (повідомлень інших ботів Telegram йому не надсилає), тож is_bot = 0.
+  // Наживо бот бачить лише людей і канали (повідомлень інших ботів Telegram йому не надсилає), тож новий автор — is_bot = 0.
+  // Уже поставлену позначку бота не знімаємо: так лишаються ботами й звичайні акаунти, якими керує програма,
+  // якщо їх позначили вручну (Telegram їх ботами не вважає).
   return db
     .prepare(
       `INSERT INTO senders (id, name, username, updated_at, is_bot) VALUES (?1, ?2, ?3, ?4, 0)
        ON CONFLICT (id) DO UPDATE SET
-         name = excluded.name, username = excluded.username, updated_at = excluded.updated_at, is_bot = 0
-       WHERE senders.name IS NOT excluded.name OR senders.username IS NOT excluded.username OR senders.is_bot IS NOT 0`,
+         name = excluded.name, username = excluded.username, updated_at = excluded.updated_at,
+         is_bot = COALESCE(senders.is_bot, 0)
+       WHERE senders.name IS NOT excluded.name OR senders.username IS NOT excluded.username OR senders.is_bot IS NULL`,
     )
     .bind(sender.id, sender.name, sender.username ?? null, date);
 }
