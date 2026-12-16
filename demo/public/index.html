@@ -157,14 +157,25 @@ button:disabled{cursor:default}
 .ti{width:26px;height:26px}
 .ti.gen{display:inline-flex;align-items:center;justify-content:center;border-radius:8px;background:var(--soft);color:var(--muted);font-weight:800;font-size:15px}
 
-/* ---------- Нагороди: медаль, назва, скільки людей її має, і хто саме (від першого) ---------- */
+/* ---------- Нагороди: медаль, назва, скільки людей її має; хто саме (від першого) — у списку, що розгортається ---------- */
 .award+.award{margin-top:var(--gap)}
-.aw-head{display:flex;align-items:center;gap:12px}
+.card.award{padding:10px var(--p)}
+.aw-head{display:flex;align-items:center;gap:12px;width:100%;padding:0;border:none;background:none;text-align:left}
+button.aw-head:active{transform:scale(.97)}
+.aw-chev{width:20px;height:20px;flex:none;margin-left:-4px;color:var(--muted);transition:transform .45s var(--spring)}
+.award.open .aw-chev{transform:rotate(180deg)}
+.aw-body{display:grid;grid-template-rows:0fr;transition:grid-template-rows .45s var(--out)}
+.award.open .aw-body{grid-template-rows:1fr}
+.aw-body>div{min-height:0;overflow:hidden}
+.aw-body .aw-list{opacity:0;transform:translateY(-6px);transition:opacity .25s,transform .45s var(--out)}
+.award.open .aw-list{opacity:1;transform:none}
 .badge{width:52px;height:52px;border-radius:50%;flex:none;display:flex;align-items:center;justify-content:center;font-size:26px;line-height:1;background:radial-gradient(circle at 35% 28%,var(--b0),var(--b1) 68%,var(--b2));box-shadow:inset 0 -3px 0 rgba(60,30,10,.16),inset 0 2px 1px rgba(255,255,255,.55),0 3px 10px rgba(100,55,20,.14)}
 .badge.off{filter:grayscale(1);opacity:.45}
-.aw-head p{flex:1;min-width:0;font-size:17px;font-weight:800}
-.aw-n{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
-.aw-list{margin-top:8px;padding-top:2px;border-top:.5px solid var(--border)}
+.award .badge{width:40px;height:40px;font-size:21px}
+.aw-head p{flex:1;min-width:0;font-size:16px;font-weight:800}
+.aw-n{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
+.aw-n.zero{color:var(--muted);opacity:.6;margin-right:28px}
+.aw-list{margin-top:10px;padding-top:2px;border-top:.5px solid var(--border)}
 .award .empty{padding:10px 0 0}
 .ava.sm{width:30px;height:30px;font-size:13px;box-shadow:inset 0 -2px 0 rgba(150,70,10,.18)}
 .row.mine{background:var(--accent-soft);border-radius:var(--r-ctl);margin:0 -6px;padding:6px}
@@ -668,15 +679,22 @@ const AWARDS=[
  {id:'silent',name:'Не писати тиждень',emo:'🤐',c:['#f2fbff','#bfe1f3','#86bcdc']}];
 const MAX_HOLDERS=30;
 const awDate=t=>{const d=new Date(t*1000),y=d.getFullYear();return `${d.getDate()} ${MONTHS[d.getMonth()]}${y!==new Date().getFullYear()?' '+y:''}`};
+/** Які нагороди розгорнуто; за замовчуванням усі згорнуті, стан живе, поки відкрита апка. */
+const awOpen=new Set();
 function renderAwards(){
  const A=DATA.awards||{},me=DATA.user.id;
  const row=([id,name,t])=>{const mine=id===me;
   return `<div class="row${mine?' mine':''}"><span class="lead"><span class="ava sm display">${esc((String(name).trim()[0]||'?').toUpperCase())}</span></span><div class="body"><div class="nm"><span style="${mine?'font-weight:700':''}">${esc(name)}${mine?' · ви':''}</span><span class="dt">${awDate(t)}</span></div></div></div>`};
  $('tab-aw').innerHTML=AWARDS.map(a=>{const list=A[a.id]||[],n=list.length;
   const more=n>MAX_HOLDERS?`<p class="empty">і ще ${fmt(n-MAX_HOLDERS)}</p>`:'';
-  return `<div class="card award"><div class="aw-head"><span class="badge${n?'':' off'}" style="--b0:${a.c[0]};--b1:${a.c[1]};--b2:${a.c[2]}" aria-hidden="true">${a.emo}</span><p class="display">${esc(a.name)}</p>${n?`<span class="aw-n display" data-n="${n}" data-num>0</span>`:''}</div>${n?`<div class="aw-list">${list.slice(0,MAX_HOLDERS).map(row).join('')}${more}</div>`:'<p class="empty">Поки ніхто</p>'}</div>`}).join('');
- $('tab-aw').querySelectorAll('.aw-n').forEach(el=>setNum(el,Number(el.dataset.n)));
+  const head=`<span class="badge${n?'':' off'}" style="--b0:${a.c[0]};--b1:${a.c[1]};--b2:${a.c[2]}" aria-hidden="true">${a.emo}</span><p class="display">${esc(a.name)}</p>`;
+  if(!n)return `<div class="card award"><div class="aw-head">${head}<span class="aw-n zero display">0</span></div></div>`;
+  const open=awOpen.has(a.id);
+  return `<div class="card award${open?' open':''}" data-aw="${a.id}"><button class="aw-head" aria-expanded="${open}" aria-controls="aw-${a.id}">${head}<span class="aw-n display" data-n="${n}" data-num>0</span><svg class="aw-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="aw-body" id="aw-${a.id}"><div><div class="aw-list">${list.slice(0,MAX_HOLDERS).map(row).join('')}${more}</div></div></div></div>`}).join('');
+ $('tab-aw').querySelectorAll('.aw-n[data-n]').forEach(el=>setNum(el,Number(el.dataset.n)));
 }
+$('tab-aw').addEventListener('click',e=>{const b=e.target.closest('button.aw-head');if(!b)return;hap.sel();const c=b.closest('.award'),id=c.dataset.aw,open=!c.classList.contains('open');
+ c.classList.toggle('open',open);b.setAttribute('aria-expanded',open);open?awOpen.add(id):awOpen.delete(id)});
 
 /** Вкладки й їхні розділи. На «Нагородах» періодів немає — нагороди за весь час. */
 const SEC={me:'tab-me',ch:'tab-ch',aw:'tab-aw'};
