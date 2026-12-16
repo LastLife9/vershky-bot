@@ -1,0 +1,6 @@
+// Демо-макет Mini App з вигаданими даними. Окремий Worker: бота tg-stats-bot не зачіпає.
+{
+  "name": "vershky-miniapp-demo",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./public" }
+}

@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Вершки — макет статистики</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{--bg:#eef1f5;--card:#ffffff;--soft:#f2f3f5;--text:#1a1a1a;--muted:#6b6f76;--border:rgba(11,11,11,.10);--accent:#257de0;--accent-soft:rgba(37,125,224,.10);--other:#c9ccd1;--grid:#e7e7e7;--ok:#0a8a1f}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1012;--card:#1c1d20;--soft:#26282c;--text:#efefef;--muted:#a2a4a8;--border:rgba(255,255,255,.10);--accent:#338ced;--accent-soft:rgba(51,140,237,.16);--other:#4a4c50;--grid:#303030;--ok:#2fbf47}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;align-items:center;padding:14px 12px 24px}
+.note{font-size:12px;color:var(--muted);margin-bottom:10px}
+.phone{position:relative;overflow:hidden;width:380px;max-width:100%;background:var(--card);border:0.5px solid var(--border);border-radius:28px;padding:20px 16px 22px}
+p{margin:0}
+.muted{color:var(--muted)}
+.num{font-variant-numeric:tabular-nums}
+.hidden{display:none!important}
+.head{display:flex;align-items:center;justify-content:space-between;min-height:36px}
+.icon-btn{width:36px;height:36px;border-radius:50%;border:none;background:var(--soft);color:var(--text);font-size:17px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex:none}
+.tabs{display:flex;gap:22px;border-bottom:0.5px solid var(--border);margin-top:10px}
+.tabs button{font:inherit;font-size:16px;padding:8px 2px 10px;border:none;background:transparent;color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-0.5px}
+.tabs button.on{color:var(--text);font-weight:600;border-bottom-color:var(--accent)}
+.seg{display:flex;gap:2px;background:var(--soft);border-radius:10px;padding:3px;margin:14px 0}
+.seg button{flex:1;font:inherit;font-size:14px;padding:7px 0;border:none;border-radius:8px;background:transparent;color:var(--muted);cursor:pointer}
+.seg button.on{background:var(--card);color:var(--text);font-weight:600}
+.me{display:flex;align-items:center;gap:12px;padding:12px;border:0.5px solid var(--border);border-radius:14px}
+.ava{width:44px;height:44px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:600;font-size:17px;flex:none}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.kpi{background:var(--soft);border-radius:12px;padding:10px 12px}
+.kpi .l{font-size:12px;color:var(--muted)}
+.kpi .v{font-size:23px;font-weight:600;font-variant-numeric:tabular-nums}
+.sec{display:flex;align-items:center;gap:6px;font-size:16px;font-weight:600;margin:24px 0 10px}
+.i{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--muted);background:transparent;color:var(--muted);font:600 12px/1 Georgia,serif;font-style:italic;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;padding:0;flex:none}
+.legend{display:flex;gap:14px;font-size:12px;color:var(--muted);margin:-4px 0 6px}
+.legend span{display:flex;align-items:center;gap:5px}
+.row{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:10px;font-size:14px}
+.bar{height:6px;border-radius:3px;background:var(--soft);flex:1;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:3px}
+.boxed{padding:12px 14px;border-radius:14px;background:var(--soft)}
+.post{display:flex;gap:10px;align-items:center;padding:10px 0;border-bottom:0.5px solid var(--border);font-size:14px}
+.post:last-child{border-bottom:none}
+.btn{width:100%;font:inherit;font-size:15px;font-weight:600;padding:13px;border-radius:12px;border:none;cursor:pointer}
+.btn.primary{background:var(--accent);color:#fff}
+.btn.ghost{background:var(--soft);color:var(--accent)}
+.list{padding:2px 14px;border:0.5px solid var(--border);border-radius:14px}
+.kv{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px;padding:10px 0;border-bottom:0.5px solid var(--border)}
+.kv:last-child{border-bottom:none}
+.ok{color:var(--ok)}
+.overlay{position:absolute;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:flex-end}
+.sheet{width:100%;background:var(--card);border-radius:22px 22px 0 0;padding:10px 18px 20px}
+.grab{width:36px;height:4px;border-radius:2px;background:var(--other);margin:0 auto 14px}
+.sheet h3{margin:0 0 10px;font-size:17px}
+.sheet p,.sheet li{font-size:14px;line-height:1.5}
+.sheet ol{margin:0 0 10px;padding-left:20px}
+.sheet li{margin-bottom:6px}
+body.tg{padding:6px 0 16px;background:var(--card)}
+body.tg .phone{width:100%;border:none;border-radius:0;padding:4px 16px 16px;overflow:visible;position:static}
+body.tg .overlay{position:fixed}
+body.tg .note{margin:0 0 2px}
+body.tg #back{display:none}
+.kpi{cursor:pointer}
+.kpi .d{font-size:12px;font-weight:600;min-height:17px}
+.up{color:var(--ok)}.down{color:#e5484d}
+.wrap-entry{display:flex;align-items:center;gap:10px;width:100%;font:inherit;font-size:15px;font-weight:600;color:var(--text);background:var(--accent-soft);border:none;border-radius:14px;padding:12px 14px;margin-bottom:10px;cursor:pointer;text-align:left}
+.link-btn{font:inherit;font-size:14px;font-weight:600;color:var(--accent);background:none;border:none;padding:0;cursor:pointer}
+.pick-row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:0.5px solid var(--border);cursor:pointer;font-size:14px}
+.pick-row:last-child{border-bottom:none}
+.story{position:relative;min-height:640px;border-radius:20px;margin:-4px -4px 0;color:#fff;display:flex;flex-direction:column;padding:16px 20px 22px;cursor:pointer;user-select:none}
+body.tg .story{position:fixed;inset:0;border-radius:0;margin:0;min-height:0;z-index:10}
+.sbars{display:flex;gap:4px}
+.sbars i{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.35)}
+.sbars i.on{background:#fff}
+.story-top{display:flex;align-items:center;justify-content:space-between;margin-top:12px;font-size:14px;color:rgba(255,255,255,.9)}
+.story-x{background:rgba(255,255,255,.18);color:#fff;border:none;width:32px;height:32px;border-radius:50%;font-size:15px;cursor:pointer}
+.story-body{flex:1;display:flex;flex-direction:column;justify-content:center;gap:6px}
+.story-body .lbl{font-size:17px;color:rgba(255,255,255,.85)}
+.story-body .big{font-size:64px;font-weight:700;line-height:1.05}
+.story-body .sub{font-size:17px;color:rgba(255,255,255,.92)}
+.story-foot{display:flex;flex-direction:column;gap:8px}
+.btn.white{background:#fff;color:#1a1a1a}
+.btn.clear{background:rgba(255,255,255,.18);color:#fff}
+</style>
+</head>
+<body>
+<p class="note">Макет · дані вигадані</p>
+<div class="phone">
+  <div class="head" id="head">
+    <p style="font-size:19px;font-weight:600">Вершки</p>
+    <button class="icon-btn" id="gear" aria-label="Налаштування">⚙️</button>
+  </div>
+
+  <div id="nav">
+    <div class="tabs"><button data-t="me" class="on">Моя</button><button data-t="ch">Канал</button></div>
+    <div class="seg"><button data-p="week">Тиждень</button><button data-p="month" class="on">Місяць</button><button data-p="all">Весь час</button></div>
+  </div>
+
+  <section id="tab-me">
+    <button class="wrap-entry" id="wrapBtn"><span aria-hidden="true">🎉</span><span style="flex:1">Ваш 2026 у Вершках</span><span class="muted">›</span></button>
+    <div class="me">
+      <div class="ava" id="ava">О</div>
+      <div style="flex:1"><p style="font-size:16px;font-weight:600"><span id="meName">Олександр</span> <span class="muted" style="font-weight:400">· ви</span></p><p class="muted" style="font-size:13px" id="rank"></p></div>
+      <span style="font-size:24px" aria-hidden="true">🏆</span>
+    </div>
+    <div class="kpis">
+      <div class="kpi" data-info="delta"><p class="l">Дописи</p><p class="v" id="k1"></p><p class="d" id="d1"></p></div>
+      <div class="kpi" data-info="delta"><p class="l">Реакції</p><p class="v" id="k2"></p><p class="d" id="d2"></p></div>
+      <div class="kpi" data-info="delta"><p class="l">На допис</p><p class="v" id="k3"></p><p class="d" id="d3"></p></div>
+    </div>
+    <p class="sec">Активність <button class="i" data-info="act" aria-label="Що показує графік">i</button></p>
+    <div class="legend"><span><span style="width:10px;height:10px;border-radius:2px;background:var(--accent)"></span>Дописи</span><span><span style="width:14px;border-top:2px dotted #f47230"></span>Реакції</span></div>
+    <div style="position:relative;height:180px"><canvas id="c1" role="img" aria-label="Ваші дописи і реакції по періодах"></canvas></div>
+    <p class="sec">Отримані реакції</p>
+    <div id="r1"></div>
+    <p class="sec">Найкращий допис</p>
+    <div class="post boxed" style="border:none;padding:12px 14px"><div style="flex:1;min-width:0"><p style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">«Підсумки зустрічі в п'ятницю»</p><p class="muted" style="font-size:13px">12 гру</p></div><span class="num" style="font-weight:600" id="best"></span></div>
+  </section>
+
+  <section id="tab-ch" class="hidden">
+    <div class="kpis" style="margin-top:0">
+      <div class="kpi" data-info="delta"><p class="l">Дописи</p><p class="v" id="ck1"></p><p class="d" id="cd1"></p></div>
+      <div class="kpi" data-info="delta"><p class="l">Реакції</p><p class="v" id="ck2"></p><p class="d" id="cd2"></p></div>
+      <div class="kpi" data-info="delta"><p class="l">Автори</p><p class="v" id="ck3"></p><p class="d" id="cd3"></p></div>
+    </div>
+    <p class="sec">Активність <button class="i" data-info="act" aria-label="Що показує графік">i</button></p>
+    <div class="legend"><span><span style="width:10px;height:10px;border-radius:2px;background:var(--accent)"></span>Дописи</span><span><span style="width:14px;border-top:2px dotted #f47230"></span>Реакції</span></div>
+    <div style="position:relative;height:180px"><canvas id="c2" role="img" aria-label="Дописи і реакції каналу по періодах"></canvas></div>
+    <p class="sec">Рейтинг авторів <button class="i" data-info="rating" aria-label="Як рахується рейтинг">i</button></p>
+    <div id="board"></div>
+    <p class="sec">Реакції каналу</p>
+    <div id="r2"></div>
+    <p class="sec">Дні публікацій <button class="i" data-info="days" aria-label="Що показує графік">i</button></p>
+    <div style="position:relative;height:130px"><canvas id="c3" role="img" aria-label="Кількість дописів за днями тижня"></canvas></div>
+  </section>
+
+  <section id="tab-set" class="hidden">
+    <div style="display:flex;align-items:center;gap:10px;margin-top:12px">
+      <button class="icon-btn" id="back" aria-label="Назад">←</button>
+      <p style="font-size:18px;font-weight:600">Налаштування</p>
+    </div>
+    <p class="sec">Автори <button class="i" data-info="authors" aria-label="Що таке прив'язка авторів">i</button></p>
+    <div class="list" id="links"></div>
+    <p class="sec">Імпорт історії <button class="i" data-info="import" aria-label="Як імпортувати історію">i</button></p>
+    <div id="pick"><button class="btn ghost" id="pickBtn">📄 Обрати файл</button></div>
+    <div id="preview" class="hidden">
+      <div class="list">
+        <div class="kv"><span class="muted">Канал</span><span>Вершки <span class="ok">✓</span></span></div>
+        <div class="kv"><span class="muted">Період</span><span class="num">бер 2023 — гру 2026</span></div>
+        <div class="kv"><span class="muted">Дописів</span><span class="num">412</span></div>
+        <div class="kv"><span class="muted">Реакцій</span><span class="num">5 146</span></div>
+        <div class="kv" style="cursor:pointer" id="authorsRow"><span class="muted">Автори</span><span>5 <span class="muted">+ без підпису</span> <span id="chev" class="muted">›</span></span></div>
+        <div id="authors" class="hidden"></div>
+        <div class="kv"><span class="muted" style="display:flex;align-items:center;gap:6px">Пропустимо <button class="i" data-info="skip" aria-label="Що пропустимо">i</button></span><span class="num">12</span></div>
+      </div>
+      <div id="progress" class="hidden" style="margin-top:14px">
+        <div style="display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px"><span id="pLabel">Імпортуємо…</span><span class="num" id="pNum">0%</span></div>
+        <div class="bar" style="height:8px"><i id="pBar" style="width:0%;background:var(--accent)"></i></div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:14px">
+        <button class="btn ghost" id="cancelBtn" style="flex:1">Скасувати</button>
+        <button class="btn primary" id="importBtn" style="flex:2">Імпортувати 400</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="story" class="story hidden">
+    <div class="sbars" id="sBars"></div>
+    <div class="story-top"><span>Вершки 2026</span><button class="story-x" id="storyX" aria-label="Закрити">✕</button></div>
+    <div class="story-body" id="storyBody"></div>
+    <div class="story-foot hidden" id="storyFoot"><button class="btn white" id="shareBtn">Поділитися в сторіс</button><button class="btn clear" id="storyDone">Закрити</button></div>
+  </section>
+
+  <div class="overlay hidden" id="overlay">
+    <div class="sheet" role="dialog" aria-modal="true">
+      <div class="grab"></div>
+      <h3 id="sTitle"></h3>
+      <div id="sBody"></div>
+      <button class="btn ghost" id="sClose" style="margin-top:8px">Зрозуміло</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+const INFO={
+ act:['Активність','<p>Стовпчики — кількість дописів, пунктир — реакції на них.</p><p class="muted" style="margin-top:8px">Тиждень — по днях, місяць — по тижнях, весь час — по місяцях. Реакції записуються на дату допису.</p>'],
+ rating:['Рейтинг авторів','<p>Автори впорядковані за кількістю реакцій на їхні дописи за вибраний період.</p><p class="muted" style="margin-top:8px">Автора видно з підпису під дописом. Дописи без підпису зараховуються каналу.</p>'],
+ days:['Дні публікацій','<p>Скільки дописів вийшло в кожен день тижня за вибраний період. Найактивніший день виділено.</p>'],
+ import:['Імпорт історії','<ol><li>Відкрийте канал у Telegram Desktop на комп\'ютері</li><li>Меню ⋮ → «Експорт історії чату»</li><li>Формат JSON, фото й відео можна вимкнути</li><li>Оберіть тут файл result.json</li></ol><p class="muted">Доступно лише адміністраторам каналу. Повторний імпорт нічого не задвоїть.</p>'],
+ delta:['Порівняння','<p>Стрілка під числом — зміна порівняно з попереднім таким самим періодом: тиждень з минулим тижнем, місяць з минулим місяцем.</p><p class="muted" style="margin-top:8px">За «весь час» порівняння немає.</p>'],
+ authors:['Автори','<p>Бот бачить автора лише як підпис під дописом. Тут кожен підпис прив\'язано до профілю в Telegram, щоб людина бачила свою статистику у вкладці «Моя».</p><p class="muted" style="margin-top:8px">Більшість підписів прив\'язуються самі: бот порівнює їх з іменами адміністраторів каналу. Решту оберіть вручну.</p>'],
+ skip:['Що пропустимо','<p>Дописи, які бот уже записав сам: його дані свіжіші за експорт.</p><p class="muted" style="margin-top:8px">Дописи без підпису автора будуть зараховані каналу.</p>']};
+const D={
+ week:{me:{k:[6,84],rank:'1 місце з 5',labels:['Пн','Вт','Ср','Чт','Пт','Сб','Нд'],posts:[1,0,2,1,1,0,1],reacts:[12,0,30,14,20,0,8],r:[['👍',31],['❤️',22],['🔥',17],['😁',9],['⭐',5]],best:31},
+  ch:{labels:['Пн','Вт','Ср','Чт','Пт','Сб','Нд'],posts:[3,2,4,3,4,1,1],reacts:[40,25,55,38,52,15,12],r:[['👍',88],['❤️',66],['🔥',43],['😁',25],['⭐',15]],wd:[3,2,4,3,4,1,1],
+  top:[['Олександр','Підсумки зустрічі в п\'ятницю','13 гру',31],['Марія','Як ми запускали новий формат','11 гру',28],['Андрій','Добірка посилань тижня','12 гру',19]],
+  board:[['Олександр',6,84],['Марія',5,71],['Андрій',4,40],['Ірина',2,33],['Тарас',1,9]]}},
+ month:{me:{k:[24,312],rank:'2 місце з 5',labels:['18 лис','25 лис','2 гру','9 гру','16 гру'],posts:[4,6,5,7,2],reacts:[51,70,63,98,30],r:[['👍',118],['❤️',84],['🔥',57],['😁',33],['⭐',20]],best:48},
+  ch:{labels:['18 лис','25 лис','2 гру','9 гру','16 гру'],posts:[15,19,17,24,12],reacts:[180,220,205,290,151],r:[['👍',390],['❤️',290],['🔥',190],['😁',110],['⭐',66]],wd:[14,12,16,13,18,8,6],
+  top:[['Марія','Як ми запускали новий формат','9 гру',61],['Олександр','Підсумки зустрічі в п\'ятницю','12 гру',48],['Андрій','Добірка посилань тижня','27 лис',40]],
+  board:[['Марія',27,355],['Олександр',24,312],['Андрій',19,190],['Ірина',11,142],['Тарас',6,47]]}},
+ all:{me:{k:[118,1460],rank:'2 місце з 5',labels:['лип','сер','вер','жов','лис','гру'],posts:[14,18,22,19,25,20],reacts:[160,210,280,240,320,250],r:[['👍',540],['❤️',402],['🔥',260],['😁',158],['⭐',100]],best:48},
+  ch:{labels:['лип','сер','вер','жов','лис','гру'],posts:[55,68,80,72,90,74],reacts:[640,790,940,850,1050,876],r:[['👍',1920],['❤️',1430],['🔥',930],['😁',540],['⭐',326]],wd:[70,62,78,66,90,40,33],
+  top:[['Марія','Як ми запускали новий формат','9 гру',61],['Олександр','Підсумки зустрічі в п\'ятницю','12 гру',48],['Ірина','Фото з виїзду','14 вер',45]],
+  board:[['Марія',131,1702],['Олександр',118,1460],['Андрій',97,980],['Ірина',60,744],['Тарас',33,260]]}}};
+D.week.me.dl=[20,31,9];D.week.ch.dl=[12,8,0];D.month.me.dl=[14,8,-5];D.month.ch.dl=[6,11,1];
+let ME='Олександр';
+const tg=window.Telegram&&Telegram.WebApp&&Telegram.WebApp.initData?Telegram.WebApp:null;
+if(tg){
+ document.body.classList.add('tg');tg.ready();tg.expand();
+ const p=tg.themeParams||{},dark=tg.colorScheme==='dark',r=document.documentElement.style;
+ const set=(k,v)=>{if(v)r.setProperty(k,v)};
+ set('--card',p.bg_color);set('--bg',p.secondary_bg_color||p.bg_color);set('--soft',p.secondary_bg_color);
+ set('--text',p.text_color);set('--muted',p.hint_color);set('--accent',p.button_color);
+ r.setProperty('--border',dark?'rgba(255,255,255,.10)':'rgba(11,11,11,.10)');r.setProperty('--grid',dark?'#303030':'#e7e7e7');
+ r.setProperty('--other',dark?'#4a4c50':'#c9ccd1');r.setProperty('--accent-soft',dark?'rgba(51,140,237,.16)':'rgba(37,125,224,.10)');
+ const u=tg.initDataUnsafe&&tg.initDataUnsafe.user;
+ if(u&&u.first_name){const old=ME;ME=u.first_name;
+  Object.values(D).forEach(d=>{d.ch.board.forEach(a=>{if(a[0]===old)a[0]=ME});d.ch.top.forEach(a=>{if(a[0]===old)a[0]=ME})});
+  document.getElementById('meName').textContent=ME;document.getElementById('ava').textContent=ME[0].toUpperCase();}
+}
+const css=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const $=id=>document.getElementById(id);
+const fmt=n=>n.toLocaleString('uk-UA');
+const axis={x:{grid:{display:false},ticks:{color:css('--muted'),font:{size:12}}},y:{beginAtZero:true,grid:{color:css('--grid')},ticks:{color:css('--muted'),font:{size:12},precision:0,maxTicksLimit:5}}};
+const combo=id=>new Chart($(id),{data:{labels:[],datasets:[
+ {type:'bar',label:'Дописи',data:[],backgroundColor:css('--accent'),borderRadius:4,maxBarThickness:20,yAxisID:'y'},
+ {type:'line',label:'Реакції',data:[],borderColor:'#f47230',borderWidth:2,borderDash:[2,3],pointRadius:3,pointBackgroundColor:'#f47230',tension:0.3,yAxisID:'y2'}]},
+ options:{animation:false,responsive:true,maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{display:false}},scales:{...axis,y2:{display:false,beginAtZero:true}}}});
+const c1=combo('c1'),c2=combo('c2');
+const c3=new Chart($('c3'),{type:'bar',data:{labels:['Пн','Вт','Ср','Чт','Пт','Сб','Нд'],datasets:[{data:[],backgroundColor:[],borderRadius:4,maxBarThickness:22}]},
+ options:{animation:false,responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:axis}});
+const bars=(list,color)=>{const mx=list[0][1];return list.map(([e,n])=>`<div class="row" style="padding:5px 0"><span style="width:24px;font-size:18px">${e}</span><div class="bar"><i style="width:${n/mx*100}%;background:${color}"></i></div><span class="num" style="width:50px;text-align:right">${fmt(n)}</span></div>`).join('')};
+const dlt=(id,v,abs)=>{const e=$(id);e.className='d';if(v==null){e.textContent='';return}
+ if(v===0){e.textContent='=';e.classList.add('muted');return}
+ e.textContent=(v>0?'↑ ':'↓ ')+Math.abs(v)+(abs?'':'%');e.classList.add(v>0?'up':'down')};
+function render(p){const m=D[p].me,c=D[p].ch,md=m.dl||[],cd=c.dl||[];
+ dlt('d1',md[0]);dlt('d2',md[1]);dlt('d3',md[2]);dlt('cd1',cd[0]);dlt('cd2',cd[1]);dlt('cd3',cd[2],true);
+ $('k1').textContent=m.k[0];$('k2').textContent=fmt(m.k[1]);$('k3').textContent=Math.round(m.k[1]/m.k[0]);$('rank').textContent=m.rank;$('best').textContent=m.best;
+ c1.data.labels=m.labels;c1.data.datasets[0].data=m.posts;c1.data.datasets[1].data=m.reacts;c1.update();
+ $('r1').innerHTML=bars(m.r,'var(--accent)');
+ $('ck1').textContent=fmt(c.board.reduce((s,a)=>s+a[1],0));$('ck2').textContent=fmt(c.board.reduce((s,a)=>s+a[2],0));$('ck3').textContent=c.board.length;
+ c2.data.labels=c.labels;c2.data.datasets[0].data=c.posts;c2.data.datasets[1].data=c.reacts;c2.update();
+ const bm=c.board[0][2];
+ $('board').innerHTML=c.board.map(([n,ps,r],i)=>{const me=n===ME;return `<div class="row" style="${me?'background:var(--accent-soft)':''}"><span class="muted num" style="width:16px">${i+1}</span><div style="flex:1;min-width:0"><div style="display:flex;justify-content:space-between;gap:8px"><span style="${me?'font-weight:600':''}">${n}${me?' · ви':''}</span><span class="num" style="font-weight:600">${fmt(r)}</span></div><div class="bar" style="margin-top:6px"><i style="width:${r/bm*100}%;background:${me?'var(--accent)':'var(--other)'}"></i></div></div></div>`}).join('');
+ $('r2').innerHTML=bars(c.r,'#f47230');
+ const wmax=Math.max(...c.wd);c3.data.datasets[0].data=c.wd;c3.data.datasets[0].backgroundColor=c.wd.map(v=>v===wmax?css('--accent'):css('--other'));c3.update();}
+let cur='me';
+function tab(t){cur=t;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x.dataset.t===t));
+ $('tab-me').classList.toggle('hidden',t!=='me');$('tab-ch').classList.toggle('hidden',t!=='ch');[c1,c2,c3].forEach(c=>c.resize());}
+function view(v){const set=v==='set';if(tg){set?tg.BackButton.show():tg.BackButton.hide()}$('nav').classList.toggle('hidden',set);$('gear').classList.toggle('hidden',set);$('tab-set').classList.toggle('hidden',!set);
+ if(set){$('tab-me').classList.add('hidden');$('tab-ch').classList.add('hidden')}else tab(cur);}
+function sheet(title,html,btn){$('sTitle').textContent=title;$('sBody').innerHTML=html;$('sClose').textContent=btn||'Зрозуміло';$('overlay').classList.remove('hidden')}
+function info(k){sheet(INFO[k][0],INFO[k][1])}
+const ADMINS=[[ME,'@oleksandr'],['Марія','@maria_k'],['Андрій','@andriy_p'],['Ірина','@iryna'],['Taras S.','@taras_s']];
+const LINKS=[['Марія','@maria_k'],[ME,'@oleksandr'],['Андрій','@andriy_p'],['Ірина','@iryna'],['Тарас',null]];
+function renderLinks(){$('links').innerHTML=LINKS.map(([s,u],i)=>`<div class="kv" style="cursor:pointer" data-li="${i}"><span>${s}</span>${u?`<span class="muted">${u}</span>`:`<button class="link-btn">Прив'язати</button>`}</div>`).join('');
+ document.querySelectorAll('[data-li]').forEach(r=>r.onclick=()=>pickFor(+r.dataset.li))}
+function pickFor(i){sheet('«'+LINKS[i][0]+'» — це…',ADMINS.map(([n,u],j)=>`<div class="pick-row" data-a="${j}"><div class="ava" style="width:36px;height:36px;font-size:15px">${n[0]}</div><div style="flex:1"><p>${n}</p><p class="muted" style="font-size:13px">${u}</p></div>${LINKS[i][1]===u?'<span class="ok">✓</span>':''}</div>`).join(''),'Скасувати');
+ document.querySelectorAll('[data-a]').forEach(r=>r.onclick=()=>{LINKS[i][1]=ADMINS[+r.dataset.a][1];renderLinks();$('overlay').classList.add('hidden')})}
+renderLinks();
+const WRAP=[['#257de0','Ваш 2026 у Вершках','118','дописів за рік'],['#d9561a','Найактивніший місяць','Листопад','25 дописів'],['#6a4ce2','Реакція року','👍','540 разів'],['#0f7a60','Найкращий допис','48','реакцій на «Підсумки зустрічі в п\'ятницю»'],['#257de0','Ваше місце','2','з 5 авторів за реакціями']];
+let si=0;
+function story(i){si=i;const w=WRAP[i];$('story').style.background=w[0];
+ $('sBars').innerHTML=WRAP.map((_,j)=>`<i class="${j<=i?'on':''}"></i>`).join('');
+ $('storyBody').innerHTML=`<p class="lbl">${w[1]}</p><p class="big">${w[2]}</p><p class="sub">${w[3]}</p>`;
+ $('storyFoot').classList.toggle('hidden',i!==WRAP.length-1)}
+function openStory(i){['head','nav','tab-me','tab-ch','tab-set'].forEach(id=>$(id).classList.add('hidden'));$('story').classList.remove('hidden');if(tg)tg.BackButton.show();story(i||0)}
+function closeStory(){$('story').classList.add('hidden');$('head').classList.remove('hidden');view(cur)}
+$('story').onclick=e=>{if(e.target.closest('button'))return;const r=$('story').getBoundingClientRect();
+ if(e.clientX-r.left<r.width/3){if(si>0)story(si-1)}else if(si<WRAP.length-1)story(si+1)};
+$('storyX').onclick=closeStory;$('storyDone').onclick=closeStory;
+$('shareBtn').onclick=()=>{const m='У демо поділитися ще не можна';tg&&tg.showAlert?tg.showAlert(m):alert(m)};
+$('wrapBtn').onclick=()=>openStory(0);
+document.querySelectorAll('[data-info]').forEach(b=>b.onclick=e=>{e.stopPropagation();info(b.dataset.info)});
+$('sClose').onclick=()=>$('overlay').classList.add('hidden');
+$('overlay').onclick=e=>{if(e.target.id==='overlay')$('overlay').classList.add('hidden')};
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('on',x===b));render(b.dataset.p)});
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>tab(b.dataset.t));
+$('gear').onclick=()=>view('set');$('back').onclick=()=>view(cur);
+if(tg)tg.BackButton.onClick(()=>{if(!$('overlay').classList.contains('hidden'))$('overlay').classList.add('hidden');else if(!$('story').classList.contains('hidden'))closeStory();else view(cur)});
+$('authors').innerHTML=[['Марія',131],['Олександр',118],['Андрій',97],['Ірина',60],['Тарас',33],['Без підпису',32]].map(([n,c])=>`<div class="kv" style="padding-left:12px"><span>${n}</span><span class="muted num">${c}</span></div>`).join('');
+$('authorsRow').onclick=()=>{const h=$('authors').classList.toggle('hidden');$('chev').textContent=h?'›':'⌄'};
+function showPreview(){$('pick').classList.add('hidden');$('preview').classList.remove('hidden')}
+$('pickBtn').onclick=showPreview;
+$('cancelBtn').onclick=()=>{$('preview').classList.add('hidden');$('pick').classList.remove('hidden');$('progress').classList.add('hidden')};
+$('importBtn').onclick=()=>{$('progress').classList.remove('hidden');let p=0;const t=setInterval(()=>{p=Math.min(100,p+7);$('pBar').style.width=p+'%';$('pNum').textContent=p+'%';
+ if(p===100){clearInterval(t);$('pLabel').innerHTML='<span class="ok">✓</span> Додано 400 дописів';$('importBtn').textContent='Готово'}},120)};
+render('month');
+const h=location.hash;
+if(h==='#channel')tab('ch');
+if(h.startsWith('#settings'))view('set');
+if(h==='#settings-import')showPreview();
+if(h==='#settings-info')info('import');
+if(h==='#settings-link')pickFor(4);
+if(h==='#wrap')openStory(0);
+if(h==='#wrap-end')openStory(4);
+if(h==='#me-info')info('act');
+</script>
+</body>
+</html>
