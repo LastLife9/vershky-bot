@@ -11,7 +11,8 @@
     "db:migrate:remote": "wrangler d1 migrations apply tg-stats --remote",
     "set-webhook": "node scripts/set-webhook.mjs",
     "stats": "node scripts/stats.mjs",
-    "smoke": "node scripts/smoke.mjs"
+    "smoke": "node scripts/smoke.mjs",
+    "smoke:app": "node scripts/smoke-app.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261214.1",

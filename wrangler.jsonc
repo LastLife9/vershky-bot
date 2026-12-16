@@ -10,8 +10,12 @@
     "BOT_USERNAME": "vershkybot",
     // "true" — бот нічого не пише в Telegram, лише збирає статистику.
     // "false" — відповідає на /stats, /me, /help у групах і в особистих.
-    "SILENT": "true"
+    "SILENT": "true",
+    // Група, статистику якої показує Mini App («Вершки суспільства, 13%»).
+    "GROUP_ID": "-1001453199683"
   },
+  // Сторінка Mini App: https://<воркер>/app/. Решту запитів (вебхук, /api/) обробляє код бота.
+  "assets": { "directory": "./public" },
   "d1_databases": [
     {
       "binding": "DB",
@@ -21,6 +25,6 @@
       "migrations_dir": "migrations"
     }
   ]
-  // Секрет WEBHOOK_SECRET задається командою `npx wrangler secret put WEBHOOK_SECRET`,
-  // а не тут, щоб він не потрапив у код.
+  // Секрети WEBHOOK_SECRET і BOT_TOKEN задаються командою `npx wrangler secret put <назва>`
+  // або в панелі Cloudflare, а не тут, щоб вони не потрапили в код.
 }

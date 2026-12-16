@@ -1,0 +1,258 @@
+// Локальна перевірка Mini App: підпис initData, доступ лише учасникам, статистика, імпорт історії, сторіс.
+// Потрібен запущений `npm run dev` з .dev.vars як у .dev.vars.example і чиста локальна база.
+// Скрипт сам піднімає підробний Bot API на порту 8790 (відповідає на getChatMember).
+//
+//   npm run smoke:app
+
+import { createHmac } from "node:crypto";
+import { createServer } from "node:http";
+import { chunks, parseExport } from "../public/app/import.js";
+
+const BASE = process.env.SMOKE_URL ?? "http://127.0.0.1:8787";
+const SECRET = "local-test-secret";
+const TOKEN = "123456:local-test-token";
+const GROUP = { id: -1001000000001, type: "supergroup", title: "Тестова група" };
+const OLD_GROUP = { id: -700, type: "group", title: "Тестова група" };
+
+const ALICE = { id: 1, is_bot: false, first_name: "Олена" }; // власниця групи
+const BOB = { id: 2, is_bot: false, first_name: "Андрій" }; // учасник
+const CAROL = { id: 3, is_bot: false, first_name: "Марія" }; // учасниця
+const GUEST = { id: 99, is_bot: false, first_name: "Гість" }; // не в групі
+const STATUSES = { 1: "creator", 2: "member", 3: "member" };
+
+const now = Math.floor(Date.now() / 1000);
+const DAY = 86400;
+let failures = 0;
+let updateId = 5000;
+
+function check(name, condition, details) {
+  if (condition) {
+    console.log(`  ✓ ${name}`);
+  } else {
+    failures++;
+    console.log(`  ✗ ${name}`);
+    if (details !== undefined) console.log(`    ${String(details).replace(/\n/g, "\n    ")}`);
+  }
+}
+
+// ---------- Підробний Bot API ----------
+const telegram = createServer((req, res) => {
+  const url = new URL(req.url, "http://localhost");
+  const ok = url.pathname === `/bot${TOKEN}/getChatMember` && url.searchParams.get("chat_id") === String(GROUP.id);
+  res.setHeader("Content-Type", "application/json");
+  if (!ok) {
+    res.statusCode = 401;
+    return res.end(JSON.stringify({ ok: false, error_code: 401 }));
+  }
+  const status = STATUSES[url.searchParams.get("user_id")] ?? "left";
+  res.end(JSON.stringify({ ok: true, result: { status, user: { id: Number(url.searchParams.get("user_id")) } } }));
+});
+await new Promise((r) => telegram.listen(8790, "127.0.0.1", r));
+
+// ---------- Помічники ----------
+function initData(user, { authDate = now, token = TOKEN } = {}) {
+  const params = new URLSearchParams({ auth_date: String(authDate), query_id: "AAHtest", user: JSON.stringify(user), signature: "sig" });
+  const check = [...params.entries()].map(([k, v]) => `${k}=${v}`).sort().join("\n");
+  const secret = createHmac("sha256", "WebAppData").update(token).digest();
+  params.set("hash", createHmac("sha256", secret).update(check).digest("hex"));
+  return params.toString();
+}
+
+async function call(path, user, { method = "GET", body, type = "application/json", auth } = {}) {
+  const headers = {};
+  if (auth !== undefined) headers.Authorization = auth;
+  else if (user) headers.Authorization = `tma ${initData(user)}`;
+  if (body !== undefined) headers["Content-Type"] = type;
+  const res = await fetch(BASE + path, { method, headers, body: type === "application/json" && body !== undefined ? JSON.stringify(body) : body });
+  const text = await res.text();
+  let json = null;
+  try {
+    json = JSON.parse(text);
+  } catch {}
+  return { status: res.status, json, text, type: res.headers.get("Content-Type") };
+}
+
+async function send(update) {
+  const res = await fetch(`${BASE}/webhook`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Telegram-Bot-Api-Secret-Token": SECRET },
+    body: JSON.stringify({ update_id: ++updateId, ...update }),
+  });
+  if (res.status !== 200) throw new Error(`webhook ${res.status}`);
+}
+const message = (chat, from, message_id, date, extra = {}) =>
+  send({ message: { message_id, date, chat, from, text: "привіт", ...extra } });
+const react = (chat, user, message_id, oldR, newR) =>
+  send({
+    message_reaction: {
+      chat, message_id, user, date: now,
+      old_reaction: oldR.map((emoji) => ({ type: "emoji", emoji })),
+      new_reaction: newR.map((emoji) => ({ type: "emoji", emoji })),
+    },
+  });
+const stats = async (user) => (await call("/api/stats", user)).json;
+const pick = (p) => p && { msgs: p.msgs, reacts: p.reacts };
+
+// ---------- Безпека ----------
+console.log("Доступ");
+let r = await call("/api/stats", null);
+check("без initData — 401", r.status === 401, r.status);
+r = await call("/api/stats", null, { auth: `tma ${initData(BOB, { token: "999:other-bot" })}` });
+check("initData іншого бота — 401", r.status === 401, r.status);
+r = await call("/api/stats", null, { auth: `tma ${initData(BOB).replace("%D0%90", "%D0%91")}` });
+check("змінене ім'я в initData — 401", r.status === 401, r.status);
+r = await call("/api/stats", null, { auth: `tma ${initData(BOB, { authDate: now - 2 * DAY })}` });
+check("initData старіший за добу — 401", r.status === 401, r.status);
+r = await call("/api/stats", GUEST);
+check("не учасник групи — 403 not_member", r.status === 403 && r.json?.error === "not_member", r.text);
+r = await call("/story/0123456789abcdef0123456789abcdef.jpg", null);
+check("неіснуюча картинка — 404", r.status === 404, r.status);
+
+// ---------- Живі дані ----------
+console.log("Статистика з живих оновлень");
+await message(GROUP, ALICE, 100, now - 3600);
+await message(GROUP, ALICE, 101, now - 2 * DAY);
+await message(GROUP, BOB, 102, now - 3600);
+await message(GROUP, CAROL, 103, now - 10 * DAY);
+await react(GROUP, BOB, 100, [], ["👍"]);
+await react(GROUP, CAROL, 100, [], ["❤"]);
+await react(GROUP, ALICE, 102, [], ["🔥"]);
+await react(GROUP, ALICE, 101, [], ["👍"]); // на власне — не рахується
+
+r = await call("/api/stats", BOB);
+let s = r.json;
+check("учасник бачить статистику (200), не адмін", r.status === 200 && s?.user?.admin === false && s?.user?.name === "Андрій", r.text);
+check("групу видно за id і назвою", s?.groupId === GROUP.id && s?.chat?.title === GROUP.title, JSON.stringify(s?.chat));
+const week = s?.periods?.week;
+check(
+  "тиждень: група 3 повідомлення, 3 реакції, 2 учасники",
+  week?.group?.msgs === 3 && week.group.reacts === 3 && week.group.members === 2,
+  JSON.stringify(week?.group),
+);
+check(
+  "тиждень: зміна до минулого тижня (+200% повідомлень, +1 учасник)",
+  JSON.stringify(week?.group?.delta) === JSON.stringify([200, null, 1]),
+  JSON.stringify(week?.group?.delta),
+);
+check("тиждень: 7 стовпчиків", week?.labels?.length === 7 && week.group.series[0].reduce((a, b) => a + b) === 3, JSON.stringify(week?.labels));
+check(
+  "тиждень: рейтинг Олена (2 реакції), Андрій (1)",
+  JSON.stringify(week?.group?.rating) === JSON.stringify([[1, "Олена", 2, 2], [2, "Андрій", 1, 1]]),
+  JSON.stringify(week?.group?.rating),
+);
+check(
+  "Андрій бачить себе: 1 повідомлення, 1 реакція, 2 місце з 2",
+  JSON.stringify(pick(week?.me)) === '{"msgs":1,"reacts":1}' && week.me.rank === 2 && week.me.of === 2,
+  JSON.stringify(week?.me),
+);
+check("місяць: 4 повідомлення, 3 учасники, 4 стовпчики", s?.periods?.month?.group?.msgs === 4 && s.periods.month.group.members === 3 && s.periods.month.labels.length === 4, JSON.stringify(s?.periods?.month?.group));
+
+s = await stats(ALICE);
+check("власниця групи — адмін", s?.user?.admin === true, JSON.stringify(s?.user));
+check(
+  "Олена: 2 повідомлення, 2 реакції, середнє 1, 1 місце",
+  JSON.stringify(pick(s?.periods?.week?.me)) === '{"msgs":2,"reacts":2}' && s.periods.week.me.avg === 1 && s.periods.week.me.rank === 1,
+  JSON.stringify(s?.periods?.week?.me),
+);
+check("Олена: реакції 👍 і ❤", JSON.stringify(s?.periods?.week?.me?.reactions?.map((x) => x[0]).sort()) === JSON.stringify(["❤", "👍"]), JSON.stringify(s?.periods?.week?.me?.reactions));
+check("у Олени є підсумок року", s?.wrap?.msgs === 2 && s.wrap.year === new Date().getFullYear(), JSON.stringify(s?.wrap));
+
+await react(GROUP, BOB, 100, ["👍"], []);
+s = await stats(ALICE);
+check("знята реакція віднімається", s?.periods?.week?.me?.reacts === 1 && s.periods.week.group.reacts === 2, JSON.stringify(s?.periods?.week?.me));
+await react(GROUP, BOB, 100, [], ["👍"]);
+
+// ---------- Імпорт ----------
+console.log("Імпорт історії");
+const msg = (id, daysAgo, fromId, from, extra = {}) => ({
+  id, type: "message", date: "2026-01-01T00:00:00", date_unixtime: String(now - daysAgo * DAY), from, from_id: fromId, text: "", ...extra,
+});
+const EXPORT = {
+  name: "Тестова група",
+  type: "private_supergroup",
+  id: 1000000001,
+  messages: [
+    msg(1, 40, "user1", "Олена", {
+      reactions: [{ type: "emoji", count: 3, emoji: "❤️", recent: [{ from: "Олена", from_id: "user1" }, { from: "Андрій", from_id: "user2" }] }],
+    }),
+    { id: 2, type: "service", date_unixtime: String(now - 40 * DAY), actor: "Олена", actor_id: "user1", action: "pin_message" },
+    msg(5, 50, "user2", "Андрій", { photo: "(File not included)" }),
+    msg(6, 50, "user2", "Андрій", { photo: "(File not included)" }),
+    msg(7, 60, "channel1000000001", "Тестова група"),
+    msg(8, 70, "user4", "Новенька", {
+      reactions: [{ type: "paid", count: 2 }, { type: "custom_emoji", count: 1, document_id: "5368324170671202286" }],
+    }),
+    msg(102, 0, "user2", "Андрій", { reactions: [{ type: "emoji", count: 5, emoji: "👍" }] }),
+  ],
+};
+
+const parsed = parseExport(EXPORT, GROUP.id);
+check("експорт розібрано: 6 повідомлень, 5 дописів (альбом = 1), без службових", parsed.messages?.length === 6 && parsed.posts === 5, JSON.stringify(parsed.messages));
+check("альбом позначено однаково", parsed.messages[1][3] === "import:5" && parsed.messages[2][3] === "import:5", JSON.stringify(parsed.messages.slice(1, 3)));
+check("власна реакція не рахується, ❤️ = ❤", JSON.stringify(parsed.reactions[0]) === '[1,"❤",2]', JSON.stringify(parsed.reactions));
+check("анонімний адмін = група", parsed.messages[3][2] === GROUP.id, JSON.stringify(parsed.messages[3]));
+check("експорт іншого чату не приймається", parseExport({ ...EXPORT, id: 5 }, GROUP.id).error === "wrong_chat");
+check("повний експорт (chats.list) теж читається", parseExport({ chats: { list: [{ id: 7, name: "інший", messages: [] }, EXPORT] } }, GROUP.id).posts === 5);
+const parts = [...chunks(parsed, 2)];
+check("альбом не розривається між частинами", parts.every((p) => new Set(p.messages.map((m) => m[3]).filter(Boolean)).size <= 1) && parts.flatMap((p) => p.messages).length === 6, JSON.stringify(parts.map((p) => p.messages.map((m) => m[0]))));
+
+const body = [...chunks(parsed)][0];
+r = await call("/api/import", BOB, { method: "POST", body });
+check("учасник без прав адміна не може імпортувати — 403", r.status === 403 && r.json?.error === "not_admin", r.text);
+r = await call("/api/import", ALICE, { method: "POST", body: { messages: [["x"]], reactions: [], senders: [] } });
+check("неправильні дані — 400", r.status === 400, r.text);
+r = await call("/api/import/check", ALICE, { method: "POST", body: { from: parsed.minId, to: parsed.maxId } });
+check("перевірка: 3 повідомлення вже є (100–102)", r.json?.existing === 3 && r.json.remaining > 0, r.text);
+r = await call("/api/import", ALICE, { method: "POST", body });
+check("імпорт додав 5 нових, #102 пропущено", r.status === 200 && r.json?.added === 5 && r.json.written > 0, r.text);
+r = await call("/api/import", ALICE, { method: "POST", body });
+check("повторний імпорт нічого не додає і не пише", r.json?.added === 0 && r.json.written === 0, r.text);
+
+s = await stats(ALICE);
+const all = s?.periods?.all;
+check("весь час: 8 повідомлень, 8 реакцій", all?.group?.msgs === 8 && all.group.reacts === 8, JSON.stringify(all?.group));
+check(
+  "весь час: рейтинг з імпортом",
+  JSON.stringify(all?.group?.rating?.map((x) => [x[1], x[2], x[3]])) ===
+    JSON.stringify([["Олена", 4, 3], ["Новенька", 3, 1], ["Андрій", 1, 2], ["Марія", 0, 1], ["Тестова група", 0, 1]]),
+  JSON.stringify(all?.group?.rating),
+);
+check(
+  "весь час: реакції групи разом з ⭐ і 🧩",
+  JSON.stringify(Object.fromEntries(all?.group?.reactions ?? [])) === JSON.stringify({ "❤": 3, "⭐": 2, "👍": 1, "🔥": 1, "🧩": 1 }) ||
+    ["❤", "⭐", "👍", "🔥", "🧩"].every((k) => (all?.group?.reactions ?? []).some((x) => x[0] === k)),
+  JSON.stringify(all?.group?.reactions),
+);
+check("тиждень не змінився від старої історії", s?.periods?.week?.group?.msgs === 3, JSON.stringify(s?.periods?.week?.group));
+check("стовпчики «весь час» — по місяцях", all?.labels?.length >= 2 && all.labels.length <= 4, JSON.stringify(all?.labels));
+
+// ---------- Сторіс ----------
+console.log("Картинка для сторіс");
+const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 0xff, 0xd9]);
+r = await call("/api/story", BOB, { method: "POST", body: jpeg, type: "image/jpeg" });
+check("картинку збережено", r.status === 200 && /\/story\/[0-9a-f]{32}\.jpg$/.test(r.json?.url ?? ""), r.text);
+if (r.json?.url) {
+  const img = await fetch(r.json.url);
+  const bytes = new Uint8Array(await img.arrayBuffer());
+  check("картинка відкривається за посиланням без входу", img.status === 200 && img.headers.get("Content-Type") === "image/jpeg" && bytes.length === jpeg.length, img.status);
+}
+r = await call("/api/story", BOB, { method: "POST", body: "not an image", type: "image/jpeg" });
+check("не JPEG — 400", r.status === 400, r.text);
+r = await call("/api/story", GUEST, { method: "POST", body: jpeg, type: "image/jpeg" });
+check("не учасник не може зберегти картинку — 403", r.status === 403, r.status);
+
+// ---------- Перехід у супергрупу ----------
+console.log("Перехід звичайної групи в супергрупу");
+await message(OLD_GROUP, CAROL, 900, now - 3600);
+await react(OLD_GROUP, ALICE, 900, [], ["🎉"]);
+await message(OLD_GROUP, ALICE, 901, now, { migrate_to_chat_id: GROUP.id, text: undefined });
+s = await stats(CAROL);
+check(
+  "статистика по днях перенеслась: Марія +1 повідомлення і +1 реакція цього тижня",
+  JSON.stringify(pick(s?.periods?.week?.me)) === '{"msgs":1,"reacts":1}' && s.periods.week.group.members === 3,
+  JSON.stringify(s?.periods?.week?.me),
+);
+
+telegram.close();
+console.log(failures === 0 ? "\nУсе гаразд." : `\nПомилок: ${failures}`);
+process.exit(failures === 0 ? 0 : 1);

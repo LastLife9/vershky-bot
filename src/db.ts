@@ -152,6 +152,22 @@ export async function migrateChat(db: D1Database, oldChatId: number, newChatId: 
     db.prepare(`DELETE FROM reaction_counts WHERE chat_id = ?1`).bind(oldChatId),
     db
       .prepare(
+        `INSERT INTO day_messages (chat_id, day, author_id, cnt)
+         SELECT ?2, day, author_id, cnt FROM day_messages WHERE chat_id = ?1
+         ON CONFLICT (chat_id, day, author_id) DO UPDATE SET cnt = cnt + excluded.cnt`,
+      )
+      .bind(oldChatId, newChatId),
+    db.prepare(`DELETE FROM day_messages WHERE chat_id = ?1`).bind(oldChatId),
+    db
+      .prepare(
+        `INSERT INTO day_reactions (chat_id, day, author_id, reaction, cnt)
+         SELECT ?2, day, author_id, reaction, cnt FROM day_reactions WHERE chat_id = ?1
+         ON CONFLICT (chat_id, day, author_id, reaction) DO UPDATE SET cnt = cnt + excluded.cnt`,
+      )
+      .bind(oldChatId, newChatId),
+    db.prepare(`DELETE FROM day_reactions WHERE chat_id = ?1`).bind(oldChatId),
+    db
+      .prepare(
         `INSERT OR IGNORE INTO chats (id, title, type, first_seen, updated_at)
          SELECT ?2, title, 'supergroup', first_seen, updated_at FROM chats WHERE id = ?1`,
       )

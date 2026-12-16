@@ -24,6 +24,14 @@ export interface Env {
   BOT_USERNAME?: string;
   /** "false" — відповідати на команди; будь-що інше — мовчати. */
   SILENT?: string;
+  /** Токен бота (секрет) — лише для Mini App: перевірка підпису і членства в групі. */
+  BOT_TOKEN?: string;
+  /** Група, статистику якої показує Mini App, наприклад "-1001453199683". */
+  GROUP_ID?: string;
+  /** Адреса Bot API; змінюється лише для локальних тестів. */
+  TELEGRAM_API?: string;
+  /** Скільки мілісекунд Mini App бере статистику з кешу (типово 60000; у тестах 0). */
+  STATS_CACHE_MS?: string;
 }
 
 const COMMANDS = new Set(["start", "help", "stats", "me"]);

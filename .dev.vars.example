@@ -3,3 +3,8 @@ WEBHOOK_SECRET=local-test-secret
 BOT_USERNAME=test_stats_bot
 # Локально відповіді ввімкнено, щоб npm run smoke міг перевірити тексти /stats і /me.
 SILENT=false
+# Mini App локально: вигаданий токен, тестова група і підробний Bot API з npm run smoke:app.
+BOT_TOKEN=123456:local-test-token
+GROUP_ID=-1001000000001
+TELEGRAM_API=http://127.0.0.1:8790
+STATS_CACHE_MS=0

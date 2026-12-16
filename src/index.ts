@@ -1,4 +1,5 @@
 import { handleUpdate, type Env } from "./bot";
+import { handleApi } from "./miniapp";
 import type { Update } from "./telegram";
 
 export default {
@@ -7,6 +8,15 @@ export default {
 
     if (request.method === "GET" && url.pathname === "/") {
       return new Response("tg-stats-bot працює");
+    }
+    // Сторінку Mini App (public/app/) Cloudflare віддає сам, сюди доходять лише запити до API.
+    if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/story/")) {
+      try {
+        return await handleApi(request, env, url);
+      } catch (err) {
+        console.error(`${request.method} ${url.pathname} failed`, err);
+        return Response.json({ error: "internal" }, { status: 500 });
+      }
     }
     if (url.pathname !== "/webhook") return new Response("Not found", { status: 404 });
     if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
