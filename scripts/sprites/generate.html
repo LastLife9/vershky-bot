@@ -45,6 +45,8 @@ const MATS = {
   11: { alb: [0.97, 0.83, 0.68], spec: 0.42, gloss: 40, wrap: 0.45, sss: [0.82, 0.36, 0.1] }, // вершки в чашці на заставці: як 1, з відтінком шапки
   // Струмінь заставки — вершки шапки (8) у її ж світлі: він тягнеться з-під шапки й має виглядати як її краплі.
   12: { alb: [0.845, 0.712, 0.589], spec: 0.55, gloss: 50, wrap: 0.45, sss: [0.8, 0.36, 0.1], key: norm3(-0.3, 0.48, 0.85), skyc: [0.86, 0.9, 1.0], aoMin: 0, shFloor: 0.35 },
+  // Сталева насадка кондитерського мішка: холодний метал з різким відблиском і смугою відбитого світла.
+  13: { alb: [0.42, 0.44, 0.48], spec: 1.6, gloss: 120, wrap: 0, sss: [0, 0, 0], amb: 0.36, fill: 0.34, aoMin: 0.2, shFloor: 0.4, box: 0.85 },
 };
 /** Насиченість кольору поверх освітлення: 1 — як є. */
 const SAT = 1.14;
@@ -187,6 +189,8 @@ const SPLASH_G = 6.5;
 const COFFEE_Y = -0.1;
 /** Товщина струменя вгорі (там, де його продовжує сторінка) і калюжка вершків на каві після удару. */
 const STREAM_R = 0.085;
+/** Рубчики струменя: скільки зубців у насадки й наскільки вони виступають (частка товщини). */
+const STREAM_TEETH = 8, STREAM_RIDGE = 0.16;
 const MOUND = 0.17;
 /**
  * Хід кадрів наливання за часом t від 0 до 1: HY — де крапля на кінці струменя в першому кадрі, YC — куди вона пірнає;
@@ -233,9 +237,11 @@ function streamDist(x, y, z, A, B, r0, r1, head, T = null, w = 0) {
     px = qx; py = qy; pz = qz;
   }
   const r = mix(r0, r1, smoothstep(0.5, 1, bs));
-  // Рідкий струмінь — гладкий, як краплі в шапці (без рубчиків).
-  let d = best - r;
-  if (head) d = smin(d, hypot(x - B[0], y - B[1], z - B[2]) - hr, 0.03);
+  // Вершки видавлюються із зірчастої насадки: на прямій частині — рівні рубчики (вздовж струменя, тож стовпчик над кадрами
+  // — розтягнутий рядок першого кадру — збігається з ними); на коліні рубчики згладжуються, а крапля на кінці теж зірчаста.
+  const rk = STREAM_RIDGE * (1 - smoothstep(0.3, 0.6, bs));
+  let d = (best - r * (1 + rk * cos(STREAM_TEETH * atan2(z - bz, x - bx)))) * (1 - 0.35 * rk / STREAM_RIDGE);
+  if (head) d = smin(d, (hypot(x - B[0], y - B[1], z - B[2]) - hr * (1 + STREAM_RIDGE * 0.8 * cos(STREAM_TEETH * atan2(z - B[2], x - B[0])))) * 0.75, 0.03);
   return d;
 }
 
@@ -582,6 +588,31 @@ function headerScene(cream = true, backdrop = true) {
   };
 }
 /** Крапелька, що відривається від краплі: той самий матеріал, форма сльози. */
+/**
+ * Насадка кондитерського мішка: сталевий конус, унизу розрізаний на зубці зірочки (STREAM_TEETH) і загнутий досередини;
+ * угорі — закочений край. Кінчик — на y = 0; ширина отвору така сама, як струмінь на сторінці.
+ */
+const NOZZLE = { H: 1.1, R0: 0.19, R1: 0.5 };
+function nozzleScene() {
+  const { H, R0, R1 } = NOZZLE, k = 1 / sqrt(1 + ((R1 - R0) / H) ** 2);
+  return {
+    bound: [0, 0.55, 0, 0.9], key: HKEY, glint: { dir: norm3(-0.5, 0.6, 0.6), k: 0.6 },
+    map: (x, y, z) => {
+      M = 13;
+      const r = hypot(x, z), ph = atan2(z, x), t = clamp(y / H, 0, 1), c = cos(STREAM_TEETH * ph);
+      // Зубці: унизу переріз — зірочка, вище — рівне коло.
+      const teeth = 1 - smoothstep(0.08, 0.42, t);
+      let d = (r - mix(R0, R1, t) * (1 + 0.2 * teeth * c)) * k * 0.75;
+      // Нижній край вирізаний між зубцями, верх обрізаний.
+      d = max(d, 0.07 * (1 - c) - y);
+      d = max(d, y - H);
+      // Закочений край угорі.
+      d = min(d, hypot(r - R1, y - H) - 0.04);
+      return d;
+    },
+  };
+}
+
 function dropletScene() {
   return { bound: [0, 0.3, 0, 0.62], key: HKEY, map: (x, y, z) => { M = 8; return roundCone(x, y, z, 0.3, 0.035, 0.55) * 0.9; } };
 }
@@ -907,6 +938,7 @@ const SPRITES = {
         drops: HDRIPS.filter((q) => q[3] > 0.25).map(([x, , b, Ld]) => [Math.round(x * 100), +(projectRow(HEADER_CAM, lipY(x) - Ld, HZC, 1440, 276) / px).toFixed(1), Math.round(b * 100)]) };
     },
   },
+  nozzle: { size: 168, cam: { eye: [0, 0.62, 7], target: [0, 0.62, 0], ortho: 0.62 }, make: () => nozzleScene() },
   droplet: { size: 96, cam: { eye: [0, 0.3, 2.6], target: [0, 0.31, 0], fov: 30 }, make: () => dropletScene() },
   // Логотип без тіні під літерами: так напис чіткіший на маленькому розмірі.
   logo: { w: 1200, h: 330, ss: 2, cam: LOGO_CAM, autocrop: 6, make: () => logoScene(true), layer: { mats: [10], base: logoScene(false), mode: 'color' } },

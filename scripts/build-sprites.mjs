@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const ALL = ["header", "logo", "droplet", "dollop", "dollop-cherry", "hero", "cup", "pour", "drop", "drop-shadow", "splash", "berry", "sprinkles", "sparkle"];
+const ALL = ["header", "logo", "droplet", "dollop", "dollop-cherry", "hero", "cup", "nozzle", "pour", "drop", "drop-shadow", "splash", "berry", "sprinkles", "sparkle"];
 const names = process.argv.slice(2).length ? process.argv.slice(2) : ALL;
 const unknown = names.filter((n) => !ALL.includes(n));
 if (unknown.length) {
