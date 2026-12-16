@@ -2,8 +2,10 @@
 <meta charset="utf-8">
 <title>Генератор спрайтів «Вершки»</title>
 <!--
-  Малює картинки Mini App: тривимірні сцени (вершки, вишня, чашка, посипка) рахуються трасуванням
-  променів по полях відстаней, іскра — звичайним canvas. Більшість спрайтів — один кадр, який сторінка
+  Малює картинки Mini App: тривимірні сцени (логотип «Vershky», край шапки з краплями, вершки, вишня, чашка,
+  посипка) рахуються трасуванням променів по полях відстаней, іскра — звичайним canvas.
+  Край шапки (header) — смуга, що повторюється кожні 480 CSS px; зверху вона переходить у рівний колір шапки.
+  Колір і місця крапель генератор пише в #meta (build-sprites.mjs друкує їх у консоль). Більшість спрайтів — один кадр, який сторінка
   рухає CSS-трансформаціями; у кадрових (pipe, sprinkles) кадри стають у сітку (cols). Окремі шари
   (вишня, крапля) малюються разом із тінню на решті сцени, щоб лягати поверх неї без швів.
   Усе зберігається у WebP з прозорістю. Запускає scripts/build-sprites.mjs: ?only=<назва> малює один спрайт
@@ -29,13 +31,18 @@ const L2 = norm3(0.85, 0.15, 0.5);
 
 // Матеріали: колір (лінійний), сила й різкість відблиску, «обгортання» світла, підповерхневий відтінок у тінях.
 const MATS = {
-  1: { alb: [0.98, 0.9, 0.76], spec: 0.32, gloss: 34, wrap: 0.45, sss: [0.55, 0.28, 0.09] }, // вершки
-  2: { alb: [0.5, 0.012, 0.03], spec: 1.4, gloss: 90, wrap: 0.1, sss: [0.25, 0.0, 0.01] }, // вишня
-  3: { alb: [0.16, 0.24, 0.05], spec: 0.25, gloss: 20, wrap: 0.2, sss: [0.05, 0.08, 0.0] }, // хвостик
-  4: { alb: [0.5, 0.17, 0.045], spec: 0.9, gloss: 70, wrap: 0.15, sss: [0.2, 0.05, 0.0] }, // карамельна глазур
-  5: { alb: [0.045, 0.018, 0.008], spec: 0.9, gloss: 120, wrap: 0.0, sss: [0, 0, 0] }, // кава
-  6: { alb: [0.92, 0.86, 0.76], spec: 0.55, gloss: 60, wrap: 0.25, sss: [0.2, 0.1, 0.04] }, // порцеляна
+  1: { alb: [1.0, 0.87, 0.68], spec: 0.42, gloss: 40, wrap: 0.45, sss: [0.85, 0.36, 0.08] }, // вершки
+  2: { alb: [0.72, 0.004, 0.028], spec: 1.7, gloss: 100, wrap: 0.1, sss: [0.4, 0.0, 0.01] }, // вишня
+  3: { alb: [0.14, 0.36, 0.03], spec: 0.35, gloss: 26, wrap: 0.2, sss: [0.05, 0.14, 0.0] }, // хвостик
+  4: { alb: [0.74, 0.21, 0.03], spec: 1.1, gloss: 80, wrap: 0.15, sss: [0.36, 0.07, 0.0] }, // карамельна глазур
+  5: { alb: [0.055, 0.019, 0.006], spec: 1.1, gloss: 140, wrap: 0.0, sss: [0, 0, 0] }, // кава
+  6: { alb: [0.96, 0.89, 0.77], spec: 0.65, gloss: 64, wrap: 0.25, sss: [0.3, 0.13, 0.04] }, // порцеляна
+  8: { alb: [0.845, 0.712, 0.589], spec: 0.55, gloss: 50, wrap: 0.45, sss: [0.8, 0.36, 0.1] }, // вершки шапки (рівна грань — колір шапки)
+  9: { alb: [0.8, 0.8, 0.8], spec: 0, gloss: 1, wrap: 0, sss: [0, 0, 0] }, // фон, на який падає тінь (сам не малюється)
+  10: { alb: [0.2, 0.058, 0.017], spec: 1.35, gloss: 90, wrap: 0.12, sss: [0.16, 0.03, 0.0] }, // шоколад логотипа
 };
+/** Насиченість кольору поверх освітлення: 1 — як є. */
+const SAT = 1.14;
 let M = 1; // матеріал найближчої поверхні; задає map()
 
 // ---------- Фігури ----------
@@ -259,11 +266,135 @@ function sprinkleScene(t, row) {
   };
 }
 
+// ---------- Шапка: край вершків з краплями ----------
+// Одиниця — 100 CSS-пікселів. Візерунок повторюється кожні HP одиниць (480 px), тож картинку можна класти в ряд без швів.
+const HP = 4.8;
+/** Хвилястий нижній край шару вершків (y), однаковий на початку й наприкінці періоду. */
+const lipY = (x) => 0.032 * sin(TAU * 2 * x / HP + 0.4) + 0.018 * sin(TAU * 5 * x / HP + 1.9) + 0.008 * sin(TAU * 11 * x / HP + 0.3);
+/** Краплі: [x, півширина шийки, радіус краплі на кінці, довжина від краю]. Короткі — лише напливи на краю. */
+const HDRIPS = [
+  [0.2, 0.04, 0.06, 0.15], [0.47, 0.036, 0.048, 0.04], [0.74, 0.05, 0.084, 0.41], [1.31, 0.038, 0.056, 0.11],
+  [1.85, 0.046, 0.074, 0.29], [2.12, 0.034, 0.046, 0.035], [2.44, 0.042, 0.064, 0.18], [2.76, 0.036, 0.05, 0.045],
+  [3.03, 0.054, 0.092, 0.53], [3.61, 0.04, 0.058, 0.13], [3.92, 0.034, 0.046, 0.035], [4.2, 0.048, 0.08, 0.35],
+];
+const HRIM = 0.07, HZC = -0.06, HBACK = -0.158;
+const HKEY = norm3(-0.3, 0.48, 0.85);
+/** cream — шар вершків з краплями; backdrop — площина позаду, на яку падає їхня тінь. */
+function headerScene(cream = true, backdrop = true) {
+  return {
+    bound: null, key: HKEY, eps: 0.00004, aoScale: 0.28,
+    map(x, y, z) {
+      let d = 1e9;
+      if (cream) {
+        // Шар із заокругленим нижнім краєм: передня грань z = 0, край — хвиля lipY.
+        const e = lipY(x), dy = e + HRIM - y, dz = z + HRIM;
+        let c = hypot(max(dy, 0), max(dz, 0)) + min(max(dy, dz), 0) - HRIM;
+        c = max(c, -z - 0.6);
+        for (const [xd, n, b, Ld] of HDRIPS) {
+          let dx = (x - xd) % HP;
+          if (dx < -HP / 2) dx += HP; else if (dx > HP / 2) dx -= HP;
+          if (abs(dx) > 0.3) continue;
+          const ed = lipY(xd), yb = ed - Ld + b, h = ed + 0.03 - yb;
+          const q = h > b - n + 0.01 ? roundCone(dx, y - yb, z - HZC, b, n, h) : hypot(dx, y - yb, z - HZC) - b;
+          c = smin(c, q, 0.08);
+        }
+        d = c; M = 8;
+      }
+      if (backdrop) { const p = z - HBACK; if (p < d) { d = p; M = 9; } }
+      return d * 0.9;
+    },
+  };
+}
+/** Крапелька, що відривається від краплі: той самий матеріал, форма сльози. */
+function dropletScene() {
+  return { bound: [0, 0.3, 0, 0.62], map: (x, y, z) => { M = 8; return roundCone(x, y, z, 0.3, 0.035, 0.55) * 0.9; } };
+}
+
+// ---------- Логотип ----------
+/** Квадрат відстані від кожного пікселя до найближчого пікселя, де mask == want (Фельзеншвальб і Гуттенлохер). */
+function edt(mask, W, H, want) {
+  const INF = 1e20, n = max(W, H), g = new Float64Array(W * H);
+  for (let i = 0; i < W * H; i++) g[i] = !!mask[i] === want ? 0 : INF;
+  const f = new Float64Array(n), d = new Float64Array(n), v = new Int32Array(n), zz = new Float64Array(n + 1);
+  const pass = (len) => {
+    let k = 0; v[0] = 0; zz[0] = -INF; zz[1] = INF;
+    for (let q = 1; q < len; q++) {
+      let s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+      while (s <= zz[k]) { k--; s = (f[q] + q * q - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]); }
+      k++; v[k] = q; zz[k] = s; zz[k + 1] = INF;
+    }
+    k = 0;
+    for (let q = 0; q < len; q++) { while (zz[k + 1] < q) k++; d[q] = (q - v[k]) ** 2 + f[v[k]]; }
+  };
+  for (let x = 0; x < W; x++) { for (let y = 0; y < H; y++) f[y] = g[y * W + x]; pass(H); for (let y = 0; y < H; y++) g[y * W + x] = d[y]; }
+  for (let y = 0; y < H; y++) { for (let x = 0; x < W; x++) f[x] = g[y * W + x]; pass(W); for (let x = 0; x < W; x++) g[y * W + x] = d[x]; }
+  return g;
+}
+function signedField(mask, W, H) {
+  const out = edt(mask, W, H, true), inn = edt(mask, W, H, false), sd = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) sd[i] = mask[i] ? 0.5 - sqrt(inn[i]) : sqrt(out[i]) - 0.5;
+  return sd;
+}
+/** Поле відстаней напису в пікселях: від'ємне всередині. round заокруглює опуклі кути (стиснути, потім розширити). */
+function textField(text, font, px, round, spacing) {
+  const c = document.createElement('canvas'), x = c.getContext('2d');
+  const set = () => { x.font = `${px}px ${font}`; x.letterSpacing = `${spacing}px`; };
+  set();
+  const m = x.measureText(text), pad = Math.ceil(px * 0.3);
+  const W = Math.ceil(m.actualBoundingBoxLeft + m.actualBoundingBoxRight) + 2 * pad;
+  const H = Math.ceil(m.actualBoundingBoxAscent + m.actualBoundingBoxDescent) + 2 * pad;
+  c.width = W; c.height = H; set();
+  x.fillText(text, pad + m.actualBoundingBoxLeft, pad + m.actualBoundingBoxAscent);
+  const a = x.getImageData(0, 0, W, H).data, mask = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) mask[i] = a[i * 4 + 3] >= 128;
+  let sd = signedField(mask, W, H);
+  if (round) {
+    const er = new Uint8Array(W * H);
+    for (let i = 0; i < W * H; i++) er[i] = sd[i] < -round;
+    sd = signedField(er, W, H);
+    for (let i = 0; i < W * H; i++) sd[i] -= round;
+  }
+  const tmp = new Float32Array(W * H), r = 2;
+  for (let pass = 0; pass < 3; pass++) {
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let acc = 0; for (let k = -r; k <= r; k++) acc += sd[y * W + clamp(x + k, 0, W - 1)]; tmp[y * W + x] = acc / (2 * r + 1); }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let acc = 0; for (let k = -r; k <= r; k++) acc += tmp[clamp(y + k, 0, H - 1) * W + x]; sd[y * W + x] = acc / (2 * r + 1); }
+  }
+  return { W, H, sd };
+}
+function fieldAt(F, px, py) {
+  const x = clamp(px, 0, F.W - 1.001), y = clamp(py, 0, F.H - 1.001);
+  const ix = floor(x), iy = floor(y), u = x - ix, v = y - iy, i = iy * F.W + ix, s = F.sd;
+  return mix(mix(s[i], s[i + 1], u), mix(s[i + F.W], s[i + F.W + 1], u), v) + hypot(px - x, py - y);
+}
+const LOGO_PX = 0.01; // одиниць сцени на піксель поля
+let LOGO = null;
+const logoField = () => LOGO || (LOGO = textField('Vershky', '"Segoe UI Black","Arial Rounded MT Bold","SF Pro Rounded",system-ui,sans-serif', 240, 9, 10));
+/** Опуклі глянцеві шоколадні літери: напис, витиснутий у глибину із заокругленим профілем. */
+function logoScene(letters = true) {
+  const F = logoField(), h = 0.21, R = 0.17;
+  return {
+    bound: null, key: norm3(-0.32, 0.5, 0.85), eps: 0.00004, aoScale: 0.45, nEps: 0.007,
+    map(x, y, z) {
+      let d = 1e9;
+      if (letters) {
+        const d2 = fieldAt(F, x / LOGO_PX + F.W / 2, F.H / 2 - y / LOGO_PX) * LOGO_PX;
+        const wx = d2 + R, wy = abs(z) - (h - R);
+        d = (min(max(wx, wy), 0) + hypot(max(wx, 0), max(wy, 0)) - R) * 0.85;
+        M = 10;
+      }
+      const p = z + h + 0.025;
+      if (p < d) { d = p; M = 9; }
+      return d;
+    },
+  };
+}
+
 // ---------- Трасування ----------
 function march(sc, ox, oy, oz, dx, dy, dz, t, tmax) {
-  for (let i = 0; i < 200; i++) {
+  const eps = sc.eps || 0.0004;
+  for (let i = 0; i < 240; i++) {
     const d = sc.map(ox + dx * t, oy + dy * t, oz + dz * t);
-    if (d < 0.0004 * (1 + t)) return t;
+    if (d < eps * (1 + t)) return t;
     t += d;
     if (t > tmax) return -1;
   }
@@ -280,27 +411,28 @@ function softShadow(sc, x, y, z, lx, ly, lz) {
   return clamp(res, 0, 1);
 }
 function occlusion(sc, x, y, z, nx, ny, nz) {
+  const k = sc.aoScale || 1;
   let occ = 0, w = 1;
   for (let i = 1; i <= 5; i++) {
-    const h = 0.012 + 0.04 * i * i * 0.5;
+    const h = (0.012 + 0.04 * i * i * 0.5) * k;
     occ += (h - sc.map(x + nx * h, y + ny * h, z + nz * h)) * w;
     w *= 0.75;
   }
-  return clamp(1 - 2.6 * occ, 0, 1);
+  return clamp(1 - 2.6 * occ / k, 0, 1);
 }
 function shade(sc, mat, x, y, z, dx, dy, dz) {
-  const e = 0.0015;
+  const e = sc.nEps || 0.0015;
   const a = sc.map(x + e, y - e, z - e), b = sc.map(x - e, y - e, z + e), c = sc.map(x - e, y + e, z - e), d = sc.map(x + e, y + e, z + e);
   const [nx, ny, nz] = norm3(a - b - c + d, -a - b + c + d, -a + b - c + d);
-  const m = MATS[mat];
+  const m = MATS[mat], K = sc.key || L1;
   const px = x + nx * 0.003, py = y + ny * 0.003, pz = z + nz * 0.003;
-  const sh = softShadow(sc, px, py, pz, L1[0], L1[1], L1[2]);
+  const sh = softShadow(sc, px, py, pz, K[0], K[1], K[2]);
   const ao = occlusion(sc, x, y, z, nx, ny, nz);
-  const n1 = nx * L1[0] + ny * L1[1] + nz * L1[2];
+  const n1 = nx * K[0] + ny * K[1] + nz * K[2];
   const d1 = max(0, (n1 + m.wrap) / (1 + m.wrap)) * mix(0.35, 1, sh);
   const d2 = max(0, nx * L2[0] + ny * L2[1] + nz * L2[2]);
   const sky = (0.55 + 0.45 * ny) * ao;
-  const [hx, hy, hz] = norm3(L1[0] - dx, L1[1] - dy, L1[2] - dz);
+  const [hx, hy, hz] = norm3(K[0] - dx, K[1] - dy, K[2] - dz);
   let sp = pow(max(0, nx * hx + ny * hy + nz * hz), m.gloss) * m.spec * sh;
   // Другий, менший відблиск від заповнювального світла.
   const [gx, gy, gz] = norm3(L2[0] - dx, L2[1] - dy, L2[2] - dz);
@@ -330,40 +462,48 @@ const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
  * opt.layer.mode: 'both' (колір і тінь), 'color' (лише колір), 'shadow' (лише тінь).
  */
 function renderFrame(sc, cam, w, opt = {}) {
+  const hgt = opt.h || w;
   const [cx0, cy0, cx1, cy1] = opt.crop || [0, 0, 1, 1];
-  const i0 = Math.round(cx0 * w), j0 = Math.round(cy0 * w), i1 = Math.round(cx1 * w), j1 = Math.round(cy1 * w);
+  const i0 = Math.round(cx0 * w), j0 = Math.round(cy0 * hgt), i1 = Math.round(cx1 * w), j1 = Math.round(cy1 * hgt);
   const cw = i1 - i0, ch = j1 - j0;
   const img = new ImageData(cw, ch), D = img.data;
   const L = opt.layer, mode = L ? L.mode || 'both' : 'color';
+  const sat = opt.sat || SAT;
   const [ex, ey, ez] = cam.eye;
   const [fx, fy, fz] = norm3(cam.target[0] - ex, cam.target[1] - ey, cam.target[2] - ez);
   const [rx, , rz] = norm3(-fz, 0, fx);
   const ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
-  const tanH = Math.tan((cam.fov * PI) / 360);
-  const [bx, by, bz, br] = sc.bound;
+  // Ортографічна камера (cam.ortho — пів ширини кадру) дає однаковий масштаб по всьому кадру: так шапка повторюється без швів.
+  const tanH = cam.ortho || Math.tan((cam.fov * PI) / 360);
   for (let j = j0; j < j1; j++) {
     for (let i = i0; i < i1; i++) {
-      const sx = ((i + 0.5) / w * 2 - 1) * tanH, sy = (1 - (j + 0.5) / w * 2) * tanH;
-      const [dx, dy, dz] = norm3(fx + rx * sx + ux * sy, fy + uy * sy, fz + rz * sx + uz * sy);
+      const sx = ((i + 0.5) / w * 2 - 1) * tanH, sy = (hgt / w - (j + 0.5) / w * 2) * tanH;
+      let ex = cam.eye[0], ey = cam.eye[1], ez = cam.eye[2], dx = fx, dy = fy, dz = fz;
+      if (cam.ortho) { ex += rx * sx + ux * sy; ey += uy * sy; ez += rz * sx + uz * sy; }
+      else [dx, dy, dz] = norm3(fx + rx * sx + ux * sy, fy + uy * sy, fz + rz * sx + uz * sy);
       const k = ((j - j0) * cw + (i - i0)) * 4;
-      const ox = ex - bx, oy = ey - by, oz = ez - bz;
-      const b = ox * dx + oy * dy + oz * dz, h = b * b - (ox * ox + oy * oy + oz * oz - br * br);
       let t = -1;
-      if (h > 0) { const q = sqrt(h); t = march(sc, ex, ey, ez, dx, dy, dz, max(-b - q, 0), -b + q); }
+      if (sc.bound) {
+        const [bx, by, bz, br] = sc.bound;
+        const ox = ex - bx, oy = ey - by, oz = ez - bz;
+        const b = ox * dx + oy * dy + oz * dz, h = b * b - (ox * ox + oy * oy + oz * oz - br * br);
+        if (h > 0) { const q = sqrt(h); t = march(sc, ex, ey, ez, dx, dy, dz, max(-b - q, 0), -b + q); }
+      } else t = march(sc, ex, ey, ez, dx, dy, dz, 0, cam.far || 30);
       if (t > 0) {
         const x = ex + dx * t, y = ey + dy * t, z = ez + dz * t;
         sc.map(x, y, z);
         const mat = M;
         const own = !L || L.mats.includes(mat);
         if (own && mode !== 'shadow') {
-          const col = shade(sc, mat, x, y, z, dx, dy, dz);
-          D[k] = toByte(col[0]); D[k + 1] = toByte(col[1]); D[k + 2] = toByte(col[2]); D[k + 3] = 255;
+          const col = shade(sc, mat, x, y, z, dx, dy, dz), l = lum(col);
+          for (let c = 0; c < 3; c++) D[k + c] = toByte(max(0, l + (col[c] - l) * sat));
+          D[k + 3] = 255;
         } else if (!own && mode !== 'color') {
           // Наскільки шар затемнює цю точку: тінь і затінення від нього.
           const full = lum(shade(sc, mat, x, y, z, dx, dy, dz));
           L.base.map(x, y, z);
           const bare = lum(shade(L.base, mat, x, y, z, dx, dy, dz));
-          const a = clamp(1 - full / max(bare, 1e-4), 0, 0.85);
+          const a = clamp((1 - full / max(bare, 1e-4)) * (L.shadow || 1), 0, 0.85);
           D[k + 3] = Math.round(a * 255);
         }
       } else if (!L && sc.ground !== undefined && dy < 0) {
@@ -372,7 +512,7 @@ function renderFrame(sc, cam, w, opt = {}) {
         const gx = ex + dx * tg, gz = ez + dz * tg;
         const dd = sc.map(gx + 0.12, sc.ground + 0.03, gz + 0.06);
         // Тінь згасає і від предмета, і до країв кадру, щоб не було видно меж спрайта.
-        const edge = smoothstep(0, 0.16, min(min(i, w - 1 - i), min(j, w - 1 - j)) / w);
+        const edge = smoothstep(0, 0.16, min(min(i, w - 1 - i), min(j, hgt - 1 - j)) / w);
         const a = 0.3 * exp(-max(dd, 0) * 8) * smoothstep(1.1, 0.5, hypot(gx, gz)) * edge;
         D[k + 3] = Math.round(clamp(a, 0, 1) * 255);
       }
@@ -420,6 +560,16 @@ function sparkleFrame(ctx, w, t) {
 // Більшість спрайтів — один кадр: рух робить сама сторінка (CSS-перетворення йдуть з частотою екрана).
 // Кадрами малюється лише те, що змінює форму: вершки, які видавлюють у чашку (pipe).
 const DOLLOP_CAM = { eye: [0, 1.3, 3.4], target: [0, 0.68, 0], fov: 33 };
+const HEADER_CAM = { eye: [HP / 2, 0.55, 6], target: [HP / 2, -0.25, 0], ortho: HP / 2 };
+const LOGO_CAM = { eye: [0, 0.5, 8], target: [0, 0, 0], ortho: 6.4 };
+/** Рядок кадру (у пікселях, ширина w, висота h), куди потрапляє точка (y, z) при ортографічній камері. */
+function projectRow(cam, y, z, w, h) {
+  const [fx, fy, fz] = norm3(cam.target[0] - cam.eye[0], cam.target[1] - cam.eye[1], cam.target[2] - cam.eye[2]);
+  const [rx, , rz] = norm3(-fz, 0, fx);
+  const uy = rz * fx - rx * fz, uz = rx * fy;
+  const sy = (y - cam.eye[1]) * uy + (z - cam.eye[2]) * uz;
+  return (h / w - sy / cam.ortho) * w / 2;
+}
 const CUP_CAM = { eye: [0, 1.25, 3.7], target: [0, -0.05, 0], fov: 40 };
 const SPRITES = {
   // Шапка вершків і окремо вишня на ній (з тінню на вершках) — щоб вишня могла хитатися сама.
@@ -435,10 +585,57 @@ const SPRITES = {
   berry: { size: 160, cam: { eye: [0, 0.25, 2.4], target: [0, 0.12, 0], fov: 30 }, make: () => berryScene(0.06) },
   sprinkles: { size: 96, frames: 5, cam: { eye: [0, 0, 2.2], target: [0, 0, 0], fov: 30 }, make: (t, f) => sprinkleScene((0.55 - f * 0.7) / PI, f) },
   sparkle: { size: 128, flat: (ctx, w) => sparkleFrame(ctx, w, 0.5) },
+  // Шапка: один період візерунка 480 CSS px у потрійній щільності; згори плавно зникає в колір шапки.
+  header: {
+    w: 1440, h: 276, cam: HEADER_CAM, fadeTop: 30,
+    make: () => headerScene(true, true), layer: { mats: [8], base: headerScene(false, true), shadow: 0.55 },
+    note: (img) => {
+      const W = img.width, px = W / 480, row = 26, k = (row * W + 2) * 4, D = img.data;
+      return { color: '#' + [D[k], D[k + 1], D[k + 2]].map((v) => v.toString(16).padStart(2, '0')).join(''), lip: +(projectRow(HEADER_CAM, 0, 0, 1440, 276) / px).toFixed(1),
+        drops: HDRIPS.filter((q) => q[3] > 0.25).map(([x, , b, Ld]) => [Math.round(x * 100), +(projectRow(HEADER_CAM, lipY(x) - Ld, HZC, 1440, 276) / px).toFixed(1), Math.round(b * 100)]) };
+    },
+  },
+  droplet: { size: 96, cam: { eye: [0, 0.3, 2.6], target: [0, 0.31, 0], fov: 30 }, make: () => dropletScene() },
+  logo: { w: 1200, h: 330, ss: 2, cam: LOGO_CAM, autocrop: 6, make: () => logoScene(true), layer: { mats: [10], base: logoScene(false), shadow: 0.5 } },
 };
+
+/** Зменшує кадр рівно в ss разів середнім по квадратах ss×ss (з урахуванням прозорості); не змішує протилежні краї. */
+function boxDown(img, ss) {
+  const W = Math.floor(img.width / ss), H = Math.floor(img.height / ss), out = new ImageData(W, H), S = img.data, D = out.data;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let r = 0, g = 0, b = 0, a = 0;
+    for (let v = 0; v < ss; v++) for (let u = 0; u < ss; u++) {
+      const k = ((y * ss + v) * img.width + x * ss + u) * 4, al = S[k + 3];
+      r += S[k] * al; g += S[k + 1] * al; b += S[k + 2] * al; a += al;
+    }
+    const k = (y * W + x) * 4;
+    if (a) { D[k] = r / a; D[k + 1] = g / a; D[k + 2] = b / a; }
+    D[k + 3] = a / (ss * ss);
+  }
+  return out;
+}
+const NOTES = {};
+/** Широкі кадри (шапка, логотип): spec.w × spec.h, без кадрів і сітки. */
+function buildWide(name, spec) {
+  const ss = spec.ss || 2;
+  const img = boxDown(renderFrame(spec.make(), spec.cam, spec.w * ss, { h: spec.h * ss, layer: spec.layer }), ss);
+  const D = img.data, W = img.width, H = img.height;
+  if (spec.fadeTop) for (let y = 0; y < spec.fadeTop; y++) for (let x = 0; x < W; x++) D[(y * W + x) * 4 + 3] *= smoothstep(0, 1, (y + 0.5) / spec.fadeTop);
+  let [bx0, by0, bx1, by1] = [0, 0, W, H];
+  if (spec.autocrop) {
+    bx0 = W; by0 = H; bx1 = 0; by1 = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (D[(y * W + x) * 4 + 3] > 3) { bx0 = min(bx0, x); by0 = min(by0, y); bx1 = max(bx1, x + 1); by1 = max(by1, y + 1); }
+    const m = spec.autocrop; bx0 = max(0, bx0 - m); by0 = max(0, by0 - m); bx1 = min(W, bx1 + m); by1 = min(H, by1 + m);
+  }
+  const c = document.createElement('canvas'); c.width = bx1 - bx0; c.height = by1 - by0;
+  c.getContext('2d').putImageData(img, -bx0, -by0);
+  if (spec.note) NOTES[name] = spec.note(img, [bx0, by0, bx1, by1]);
+  return c;
+}
 
 function build(name, debug) {
   const spec = debug ? { ...SPRITES[name], ...debug } : SPRITES[name];
+  if (spec.w) return buildWide(name, spec);
   const frames = spec.frames || 1, cols = spec.cols || frames, rows = Math.ceil(frames / cols);
   const [x0, y0, x1, y1] = spec.crop || [0, 0, 1, 1];
   const ss = 2, w = spec.size * ss;
@@ -471,6 +668,7 @@ const debug = qs.has('frame') ? { frames: 1, cols: 1, t: Number(qs.get('frame'))
 for (const n of names) result[n] = build(n, debug).toDataURL('image/webp', 0.86);
 document.getElementById('meta').textContent = JSON.stringify({
   ms: Math.round(performance.now() - t0),
+  notes: NOTES,
   sprites: Object.fromEntries(names.map((n) => [n, { frames: SPRITES[n].frames || 1, cols: SPRITES[n].cols || SPRITES[n].frames || 1, size: SPRITES[n].size, crop: SPRITES[n].crop || null }])),
 });
 document.getElementById('out').value = only ? result[only] : JSON.stringify(result);

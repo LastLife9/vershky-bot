@@ -172,7 +172,8 @@ export function* chunks(parsed, size = 400) {
       messages,
       reactions: messages.flatMap((m) => reactionsById.get(m[0]) ?? []),
       senders: [...authors].map((id) => [id, parsed.senders.get(id).slice(0, 200)]),
-      topics: (parsed.topics ?? []).slice(0, 500),
+      // Теми потрібні базі один раз: надсилаємо їх лише з першою частиною.
+      topics: i === 0 ? (parsed.topics ?? []).slice(0, 500) : [],
     };
     i = end;
   }

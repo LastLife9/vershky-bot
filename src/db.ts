@@ -211,6 +211,20 @@ export async function migrateChat(db: D1Database, oldChatId: number, newChatId: 
       )
       .bind(oldChatId, newChatId),
     db.prepare(`DELETE FROM day_reactions WHERE chat_id = ?1`).bind(oldChatId),
+    // Повідомлення вже перенесені, тож видалення старих підсумків не зачепить денні лічильники.
+    db.prepare(`UPDATE OR IGNORE reaction_totals SET chat_id = ?2 WHERE chat_id = ?1`).bind(oldChatId, newChatId),
+    db.prepare(`DELETE FROM reaction_totals WHERE chat_id = ?1`).bind(oldChatId),
+    db
+      .prepare(
+        `INSERT INTO day_topics (chat_id, day, topic_id, author_id, cnt)
+         SELECT ?2, day, topic_id, author_id, cnt FROM day_topics WHERE chat_id = ?1
+         ON CONFLICT (chat_id, day, topic_id, author_id) DO UPDATE SET cnt = cnt + excluded.cnt`,
+      )
+      .bind(oldChatId, newChatId),
+    db.prepare(`DELETE FROM day_topics WHERE chat_id = ?1`).bind(oldChatId),
+    db.prepare(`UPDATE OR IGNORE topics SET chat_id = ?2 WHERE chat_id = ?1`).bind(oldChatId, newChatId),
+    db.prepare(`DELETE FROM topics WHERE chat_id = ?1`).bind(oldChatId),
+    db.prepare(`DELETE FROM stats_cache WHERE chat_id IN (?1, ?2)`).bind(oldChatId, newChatId),
     db
       .prepare(
         `INSERT OR IGNORE INTO chats (id, title, type, first_seen, updated_at)

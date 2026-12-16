@@ -20,7 +20,8 @@ const MEMBER_CACHE_MS = 5 * 60_000;
 /** Безкоштовний D1 дозволяє 100 тис. записаних рядків на добу; решта лишається для живих оновлень. */
 const IMPORT_DAILY_ROWS = 60_000;
 const MAX_IMPORT_MESSAGES = 500;
-const MAX_STORY_BYTES = 1_500_000;
+// Картинка зберігається в base64 (+33 %), а рядок D1 — до 2 МБ.
+const MAX_STORY_BYTES = 1_400_000;
 const STORY_TTL_S = 3 * 24 * 3600;
 
 const json = (body: unknown, status = 200) =>
@@ -60,6 +61,13 @@ async function hmac(key: ArrayBuffer | Uint8Array, data: string): Promise<ArrayB
   return crypto.subtle.sign("HMAC", k, enc.encode(data));
 }
 
+/** Ключ перевірки initData залежить лише від токена: рахуємо його один раз на воркер. */
+let secretFor: { token: string; key: Promise<ArrayBuffer> } | null = null;
+function webAppSecret(botToken: string): Promise<ArrayBuffer> {
+  if (secretFor?.token !== botToken) secretFor = { token: botToken, key: hmac(enc.encode("WebAppData"), botToken) };
+  return secretFor.key;
+}
+
 const hex = (buf: ArrayBuffer) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
 
 function sameString(a: string, b: string): boolean {
@@ -77,7 +85,7 @@ export async function authenticate(header: string | null, botToken: string): Pro
   if (!hash) return null;
 
   const fields = [...params.entries()].filter(([k]) => k !== "hash");
-  const secret = await hmac(enc.encode("WebAppData"), botToken);
+  const secret = await webAppSecret(botToken);
   // Поле signature (для перевірки без токена) зазвичай входить у рядок перевірки; про всяк випадок пробуємо й без нього.
   const variants = [fields, fields.filter(([k]) => k !== "signature")];
   let valid = false;
@@ -143,22 +151,32 @@ async function chatTitle(env: Env, chatId: number): Promise<string | null> {
 
 // ---------- Статистика ----------
 
+/** Остання модель у пам'яті воркера: поки вона свіжа, не читаємо й не розбираємо кеш з бази. */
+const memo = new Map<number, { builtAt: number; model: Model }>();
+
 async function loadModel(env: Env, chatId: number): Promise<Model> {
   const today = dayOf(Date.now() / 1000);
   const cacheMs = env.STATS_CACHE_MS !== undefined ? Number(env.STATS_CACHE_MS) : CACHE_MS;
+  const fresh = (builtAt: number, model: Model) => Date.now() - builtAt < cacheMs && model.today === today;
+  const hot = memo.get(chatId);
+  if (hot && fresh(hot.builtAt, hot.model)) return hot.model;
+
   const cached = await env.DB.prepare(`SELECT built_at, json FROM stats_cache WHERE chat_id = ?1`)
     .bind(chatId)
     .first<{ built_at: number; json: string }>();
   if (cached && Date.now() - cached.built_at < cacheMs) {
     const model = JSON.parse(cached.json) as Model;
-    if (model.today === today) return model;
+    if (fresh(cached.built_at, model)) {
+      memo.set(chatId, { builtAt: cached.built_at, model });
+      return model;
+    }
   }
 
   const [msgs, reacts, senders, topicDays, topics] = await env.DB.batch([
     env.DB.prepare(`SELECT day, author_id, cnt FROM day_messages WHERE chat_id = ?1 AND cnt > 0`).bind(chatId),
     env.DB.prepare(`SELECT day, author_id, reaction, cnt FROM day_reactions WHERE chat_id = ?1 AND cnt > 0`).bind(chatId),
     env.DB.prepare(
-      `SELECT id, name FROM senders WHERE id IN (SELECT DISTINCT author_id FROM day_messages WHERE chat_id = ?1)`,
+      `SELECT s.id, s.name FROM message_counts mc JOIN senders s ON s.id = mc.author_id WHERE mc.chat_id = ?1`,
     ).bind(chatId),
     env.DB.prepare(`SELECT day, topic_id, author_id, cnt FROM day_topics WHERE chat_id = ?1 AND cnt > 0`).bind(chatId),
     env.DB.prepare(`SELECT topic_id, name, icon_color FROM topics WHERE chat_id = ?1`).bind(chatId),
@@ -174,12 +192,14 @@ async function loadModel(env: Env, chatId: number): Promise<Model> {
     topicDays.results as DayTopicRow[],
     topics.results as TopicRow[],
   );
+  const builtAt = Date.now();
   await env.DB.prepare(
     `INSERT INTO stats_cache (chat_id, built_at, json) VALUES (?1, ?2, ?3)
      ON CONFLICT (chat_id) DO UPDATE SET built_at = excluded.built_at, json = excluded.json`,
   )
-    .bind(chatId, Date.now(), JSON.stringify(model))
+    .bind(chatId, builtAt, JSON.stringify(model))
     .run();
+  memo.set(chatId, { builtAt, model });
   return model;
 }
 
@@ -318,6 +338,7 @@ async function importChunk(request: Request, env: Env, chatId: number): Promise<
       .bind(messages, chatId, batch),
   ]);
 
+  memo.delete(chatId);
   const written = results.reduce((sum, r) => sum + (r.meta.rows_written ?? 0), 0);
   await db
     .prepare(`INSERT INTO import_usage (day, rows) VALUES (?1, ?2) ON CONFLICT (day) DO UPDATE SET rows = rows + excluded.rows`)

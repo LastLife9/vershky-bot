@@ -2,7 +2,7 @@
 // Малює scripts/sprites/generate.html у безголовому Chromium-браузері (Edge або Chrome) і зберігає результат.
 //
 //   npm run sprites                 усі спрайти
-//   npm run sprites -- dollop pipe  лише названі
+//   npm run sprites -- header logo  лише названі (для header друкує колір шапки й місця крапель)
 //
 // Браузер шукається в стандартних місцях; інший шлях можна задати змінною BROWSER.
 import { spawnSync } from "node:child_process";
@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const ALL = ["dollop", "dollop-cherry", "hero", "cup", "pipe", "drop", "drop-shadow", "berry", "sprinkles", "sparkle"];
+const ALL = ["header", "logo", "droplet", "dollop", "dollop-cherry", "hero", "cup", "pipe", "drop", "drop-shadow", "berry", "sprinkles", "sparkle"];
 const names = process.argv.slice(2).length ? process.argv.slice(2) : ALL;
 const unknown = names.filter((n) => !ALL.includes(n));
 if (unknown.length) {
@@ -56,7 +56,10 @@ try {
     }
     const bytes = Buffer.from(data[1], "base64");
     writeFileSync(join(outDir, `${name}.webp`), bytes);
-    console.log(`${name}.webp  ${(bytes.length / 1024).toFixed(1)} КБ  ${((Date.now() - started) / 1000).toFixed(1)} с`);
+    // Розміри, які сторінка бере з картинки (колір шапки, де край і краплі), генератор кладе в #meta.
+    const meta = /<pre id="meta">([^<]*)<\/pre>/.exec(run.stdout ?? "");
+    const note = meta ? JSON.parse(meta[1].replace(/&quot;/g, "\"").replace(/&amp;/g, "&")).notes?.[name] : null;
+    console.log(`${name}.webp  ${(bytes.length / 1024).toFixed(1)} КБ  ${((Date.now() - started) / 1000).toFixed(1)} с${note ? "  " + JSON.stringify(note) : ""}`);
   }
 } finally {
   rmSync(profile, { recursive: true, force: true });

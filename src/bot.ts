@@ -108,6 +108,8 @@ async function handleMessage(msg: Message, env: Env): Promise<WebhookReply | nul
 
   const command = parseCommand(msg, env.BOT_USERNAME ?? "");
   if (command) {
+    // У тихому режимі відповідь однаково не надсилається, тож і статистику для неї не читаємо.
+    if (env.SILENT !== "false") return null;
     return reply(msg, await runCommand(command, msg, env, inGroup));
   }
 
