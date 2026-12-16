@@ -112,8 +112,6 @@ body.tg .story{position:fixed;inset:0;border-radius:0;margin:0;min-height:0;z-in
     <div style="position:relative;height:180px"><canvas id="c1" role="img" aria-label="Ваші повідомлення і реакції по періодах"></canvas></div>
     <p class="sec">Отримані реакції</p>
     <div id="r1"></div>
-    <p class="sec">Найкраще повідомлення</p>
-    <div class="post boxed" style="border:none;padding:12px 14px"><div style="flex:1;min-width:0"><p style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">«Підсумки зустрічі в п'ятницю»</p><p class="muted" style="font-size:13px">12 гру</p></div><span class="num" style="font-weight:600" id="best"></span></div>
   </section>
 
   <section id="tab-ch" class="hidden">
@@ -188,15 +186,15 @@ const INFO={
  delta:['Порівняння','<p>Стрілка під числом — зміна порівняно з попереднім таким самим періодом: тиждень з минулим тижнем, місяць з минулим місяцем.</p><p class="muted" style="margin-top:8px">«Середнє» — скільки реакцій припадає на одне повідомлення. За «весь час» порівняння немає.</p>'],
  skip:['Що пропустимо','<p>Повідомлення, які бот уже записав сам: його дані свіжіші за експорт.</p>']};
 const D={
- week:{me:{k:[6,84],rank:'1 місце з 5',labels:['Пн','Вт','Ср','Чт','Пт','Сб','Нд'],posts:[1,0,2,1,1,0,1],reacts:[12,0,30,14,20,0,8],r:[['👍',31],['❤️',22],['🔥',17],['😁',9],['⭐',5]],best:31},
+ week:{me:{k:[6,84],rank:'1 місце з 5',labels:['Пн','Вт','Ср','Чт','Пт','Сб','Нд'],posts:[1,0,2,1,1,0,1],reacts:[12,0,30,14,20,0,8],r:[['👍',31],['❤️',22],['🔥',17],['😁',9],['⭐',5]]},
   ch:{labels:['Пн','Вт','Ср','Чт','Пт','Сб','Нд'],posts:[3,2,4,3,4,1,1],reacts:[40,25,55,38,52,15,12],r:[['👍',88],['❤️',66],['🔥',43],['😁',25],['⭐',15]],wd:[3,2,4,3,4,1,1],
   top:[['Олександр','Підсумки зустрічі в п\'ятницю','13 гру',31],['Марія','Як ми запускали новий формат','11 гру',28],['Андрій','Добірка посилань тижня','12 гру',19]],
   board:[['Олександр',6,84],['Марія',5,71],['Андрій',4,40],['Ірина',2,33],['Тарас',1,9]]}},
- month:{me:{k:[24,312],rank:'2 місце з 5',labels:['18 лис','25 лис','2 гру','9 гру','16 гру'],posts:[4,6,5,7,2],reacts:[51,70,63,98,30],r:[['👍',118],['❤️',84],['🔥',57],['😁',33],['⭐',20]],best:48},
+ month:{me:{k:[24,312],rank:'2 місце з 5',labels:['18 лис','25 лис','2 гру','9 гру','16 гру'],posts:[4,6,5,7,2],reacts:[51,70,63,98,30],r:[['👍',118],['❤️',84],['🔥',57],['😁',33],['⭐',20]]},
   ch:{labels:['18 лис','25 лис','2 гру','9 гру','16 гру'],posts:[15,19,17,24,12],reacts:[180,220,205,290,151],r:[['👍',390],['❤️',290],['🔥',190],['😁',110],['⭐',66]],wd:[14,12,16,13,18,8,6],
   top:[['Марія','Як ми запускали новий формат','9 гру',61],['Олександр','Підсумки зустрічі в п\'ятницю','12 гру',48],['Андрій','Добірка посилань тижня','27 лис',40]],
   board:[['Марія',27,355],['Олександр',24,312],['Андрій',19,190],['Ірина',11,142],['Тарас',6,47]]}},
- all:{me:{k:[118,1460],rank:'2 місце з 5',labels:['лип','сер','вер','жов','лис','гру'],posts:[14,18,22,19,25,20],reacts:[160,210,280,240,320,250],r:[['👍',540],['❤️',402],['🔥',260],['😁',158],['⭐',100]],best:48},
+ all:{me:{k:[118,1460],rank:'2 місце з 5',labels:['лип','сер','вер','жов','лис','гру'],posts:[14,18,22,19,25,20],reacts:[160,210,280,240,320,250],r:[['👍',540],['❤️',402],['🔥',260],['😁',158],['⭐',100]]},
   ch:{labels:['лип','сер','вер','жов','лис','гру'],posts:[55,68,80,72,90,74],reacts:[640,790,940,850,1050,876],r:[['👍',1920],['❤️',1430],['🔥',930],['😁',540],['⭐',326]],wd:[70,62,78,66,90,40,33],
   top:[['Марія','Як ми запускали новий формат','9 гру',61],['Олександр','Підсумки зустрічі в п\'ятницю','12 гру',48],['Ірина','Фото з виїзду','14 вер',45]],
   board:[['Марія',131,1702],['Олександр',118,1460],['Андрій',97,980],['Ірина',60,744],['Тарас',33,260]]}}};
@@ -233,7 +231,7 @@ const dlt=(id,v,abs)=>{const e=$(id);e.className='d';if(v==null){e.textContent='
  e.textContent=(v>0?'↑ ':'↓ ')+Math.abs(v)+(abs?'':'%');e.classList.add(v>0?'up':'down')};
 function render(p){const m=D[p].me,c=D[p].ch,md=m.dl||[],cd=c.dl||[];
  dlt('d1',md[0]);dlt('d2',md[1]);dlt('d3',md[2]);dlt('cd1',cd[0]);dlt('cd2',cd[1]);dlt('cd3',cd[2],true);
- $('k1').textContent=m.k[0];$('k2').textContent=fmt(m.k[1]);$('k3').textContent=Math.round(m.k[1]/m.k[0]);$('rank').textContent=m.rank;$('best').textContent=m.best;
+ $('k1').textContent=m.k[0];$('k2').textContent=fmt(m.k[1]);$('k3').textContent=Math.round(m.k[1]/m.k[0]);$('rank').textContent=m.rank;
  c1.data.labels=m.labels;c1.data.datasets[0].data=m.posts;c1.data.datasets[1].data=m.reacts;c1.update();
  $('r1').innerHTML=bars(m.r,'var(--accent)');
  $('ck1').textContent=fmt(c.board.reduce((s,a)=>s+a[1],0));$('ck2').textContent=fmt(c.board.reduce((s,a)=>s+a[2],0));$('ck3').textContent=c.board.length;
@@ -249,7 +247,7 @@ function view(v){const set=v==='set';if(tg){set?tg.BackButton.show():tg.BackButt
  if(set){$('tab-me').classList.add('hidden');$('tab-ch').classList.add('hidden')}else tab(cur);}
 function sheet(title,html,btn){$('sTitle').textContent=title;$('sBody').innerHTML=html;$('sClose').textContent=btn||'Зрозуміло';$('overlay').classList.remove('hidden')}
 function info(k){sheet(INFO[k][0],INFO[k][1])}
-const WRAP=[['#257de0','Ваш 2026 у Вершках','4 630','повідомлень за рік'],['#d9561a','Найактивніший місяць','Листопад','612 повідомлень'],['#6a4ce2','Реакція року','👍','540 разів'],['#0f7a60','Найкраще повідомлення','48','реакцій на «Підсумки зустрічі в п\'ятницю»'],['#257de0','Ваше місце','2','з 5 учасників за реакціями']];
+const WRAP=[['#257de0','Ваш 2026 у Вершках','4 630','повідомлень за рік'],['#d9561a','Найактивніший місяць','Листопад','612 повідомлень'],['#6a4ce2','Реакція року','👍','540 разів'],['#0f7a60','Ваше місце','2','з 5 учасників за реакціями']];
 let si=0;
 function story(i){si=i;const w=WRAP[i];$('story').style.background=w[0];
  $('sBars').innerHTML=WRAP.map((_,j)=>`<i class="${j<=i?'on':''}"></i>`).join('');
@@ -283,7 +281,7 @@ if(h.startsWith('#settings'))view('set');
 if(h==='#settings-import')showPreview();
 if(h==='#settings-info')info('import');
 if(h==='#wrap')openStory(0);
-if(h==='#wrap-end')openStory(4);
+if(h==='#wrap-end')openStory(WRAP.length-1);
 if(h==='#me-info')info('act');
 </script>
 </body>
