@@ -42,11 +42,14 @@ const MATS = {
   8: { alb: [0.845, 0.712, 0.589], spec: 0.55, gloss: 50, wrap: 0.45, sss: [0.8, 0.36, 0.1] }, // вершки шапки (рівна грань — колір шапки)
   9: { alb: [0.8, 0.8, 0.8], spec: 0, gloss: 1, wrap: 0, sss: [0, 0, 0] }, // фон, на який падає тінь (сам не малюється)
   10: { alb: [0.33, 0.105, 0.03], spec: 1.35, gloss: 90, wrap: 0.12, sss: [0.16, 0.03, 0.0] }, // молочний шоколад логотипа
-  11: { alb: [0.845, 0.712, 0.589], spec: 0.55, gloss: 50, wrap: 0.45, sss: [0.8, 0.36, 0.1] }, // вершки заставки: колір і глянець — як у шапки
+  11: { alb: [0.97, 0.83, 0.68], spec: 0.42, gloss: 40, wrap: 0.45, sss: [0.82, 0.36, 0.1] }, // вершки в чашці на заставці: як 1, з відтінком шапки
+  // Струмінь заставки — вершки шапки (8) у її ж світлі: він тягнеться з-під шапки й має виглядати як її краплі.
+  12: { alb: [0.845, 0.712, 0.589], spec: 0.55, gloss: 50, wrap: 0.45, sss: [0.8, 0.36, 0.1], key: norm3(-0.3, 0.48, 0.85), skyc: [0.86, 0.9, 1.0], aoMin: 0, shFloor: 0.35 },
 };
 /** Насиченість кольору поверх освітлення: 1 — як є. */
 const SAT = 1.14;
 let M = 1; // матеріал найближчої поверхні; задає map()
+let MW = 0; // для вершків заставки (M = 11): частка струменя в цій точці, від 0 до 1 — там вони мають вигляд матеріалу 12
 
 // ---------- Фігури ----------
 /** Спіраль вершків з «зірчастої» насадки: ярус за ярусом, кожен трохи вужчий. */
@@ -374,8 +377,12 @@ function whipScene(p, cherryOn = false, hit = null, pour = null) {
         mc = M; M = m0; // cherry() ставить матеріал вишні чи хвостика; його беремо, лише якщо вишня ближча
       }
       // Вершки і струмінь.
-      let c = creamAt(x, y, z);
-      if (pour && pour.r0 > 0) c = smin(c, streamDist(x, y, z, pour.A, pour.B, pour.r0, pour.r1, pour.head, pour.T, pour.w), 0.04);
+      let c = creamAt(x, y, z), sw = 0;
+      if (pour && pour.r0 > 0) {
+        const sd = streamDist(x, y, z, pour.A, pour.B, pour.r0, pour.r1, pour.head, pour.T, pour.w);
+        sw = clamp(0.5 + (c - sd) / 0.08, 0, 1); // де струмінь зливається з вершками, вигляд переходить плавно
+        c = smin(c, sd, 0.04);
+      }
       if (H) {
         // Вишня розсуває вершки; витіснене стає валиком довкола неї, на мить — тонкою коронкою з зубцями й намистинами.
         c = smax(c, -(sph - 0.004), 0.02);
@@ -404,7 +411,7 @@ function whipScene(p, cherryOn = false, hit = null, pour = null) {
           c = smin(c, e, 0.02);
         }
       }
-      if (c < d) { d = smin(d, c, 0.02); M = 11; }
+      if (c < d) { d = smin(d, c, 0.02); M = 11; MW = sw; }
       if (cherryOn) {
         if (dc < d) { d = dc; M = mc; }
       }
@@ -693,7 +700,7 @@ function shade(sc, mat, x, y, z, dx, dy, dz) {
   const e = sc.nEps || 0.0015;
   const a = sc.map(x + e, y - e, z - e), b = sc.map(x - e, y - e, z + e), c = sc.map(x - e, y + e, z - e), d = sc.map(x + e, y + e, z + e);
   const [nx, ny, nz] = norm3(a - b - c + d, -a - b + c + d, -a + b - c + d);
-  const m = MATS[mat], K = sc.key || L1;
+  const m = MATS[mat], K = m.key || sc.key || L1;
   const px = x + nx * 0.003, py = y + ny * 0.003, pz = z + nz * 0.003;
   const sh = softShadow(sc, px, py, pz, K[0], K[1], K[2]);
   const ao = mix(m.aoMin ?? sc.aoMin ?? 0, 1, occlusion(sc, x, y, z, nx, ny, nz));
@@ -722,7 +729,7 @@ function shade(sc, mat, x, y, z, dx, dy, dz) {
   const amb = m.amb ?? 0.42, fl = m.fill ?? 0.28;
   const out = [0, 0, 0];
   for (let i = 0; i < 3; i++) {
-    const key = [1.0, 0.96, 0.9][i], fill = [1.0, 0.82, 0.62][i], skyc = (sc.skyc || [0.86, 0.9, 1.0])[i];
+    const key = [1.0, 0.96, 0.9][i], fill = [1.0, 0.82, 0.62][i], skyc = (m.skyc || sc.skyc || [0.86, 0.9, 1.0])[i];
     out[i] = m.alb[i] * (1.2 * d1 * key + fl * d2 * fill + amb * sky * skyc) + m.sss[i] * (1 - d1) * ao * 0.45 + sp + box + fr * 0.1 * (i === 2 ? 0.9 : 1);
   }
   return out;
@@ -769,10 +776,15 @@ function renderFrame(sc, cam, w, opt = {}) {
       if (t > 0) {
         const x = ex + dx * t, y = ey + dy * t, z = ez + dz * t;
         sc.map(x, y, z);
-        const mat = M;
+        const mat = M, mw = MW;
         const own = !L || L.mats.includes(mat);
         if (own && mode !== 'shadow') {
-          const col = shade(sc, mat, x, y, z, dx, dy, dz), l = lum(col);
+          let col = shade(sc, mat, x, y, z, dx, dy, dz);
+          if (mat === 11 && mw > 0) {
+            const c2 = shade(sc, 12, x, y, z, dx, dy, dz);
+            col = col.map((v, i) => v + (c2[i] - v) * mw);
+          }
+          const l = lum(col);
           for (let c = 0; c < 3; c++) D[k + c] = toByte(max(0, l + (col[c] - l) * sat));
           D[k + 3] = 255;
         } else if (!own && mode !== 'color') {
