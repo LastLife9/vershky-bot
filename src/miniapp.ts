@@ -129,6 +129,7 @@ export async function authenticate(header: string | null, botToken: string): Pro
 interface Member {
   isMember: boolean;
   isAdmin: boolean;
+  isBot: boolean;
   until: number;
 }
 
@@ -139,7 +140,7 @@ async function memberStatus(env: Env, chatId: number, userId: number): Promise<M
   if (cached && cached.until > Date.now()) return cached;
 
   const api = env.TELEGRAM_API || "https://api.telegram.org";
-  let body: { ok: boolean; result?: { status: string; is_member?: boolean } };
+  let body: { ok: boolean; result?: { status: string; is_member?: boolean; user?: { is_bot?: boolean } } };
   try {
     const res = await fetch(`${api}/bot${env.BOT_TOKEN}/getChatMember?chat_id=${chatId}&user_id=${userId}`);
     body = await res.json();
@@ -155,6 +156,7 @@ async function memberStatus(env: Env, chatId: number, userId: number): Promise<M
     isMember:
       status === "creator" || status === "administrator" || status === "member" ||
       (status === "restricted" && body.result?.is_member === true),
+    isBot: body.result?.user?.is_bot === true,
     until: Date.now() + MEMBER_CACHE_MS,
   };
   memberCache.set(userId, member);
@@ -166,6 +168,32 @@ async function chatTitle(env: Env, chatId: number): Promise<string | null> {
 }
 
 // ---------- Статистика ----------
+
+/** Скільки авторів з імпортованої історії перевіряти на бота за одну побудову статистики. */
+const BOT_CHECKS_PER_BUILD = 20;
+
+/**
+ * Позначає, хто з ще не перевірених авторів — бот: в експорті історії такої позначки немає.
+ * Кожного автора питаємо в Telegram один раз; якщо Telegram не відповів, спробуємо під час наступної побудови.
+ */
+async function markBots(env: Env, chatId: number): Promise<void> {
+  const unknown = await env.DB.prepare(
+    `SELECT s.id FROM senders s WHERE s.is_bot IS NULL AND s.id > 0
+       AND (EXISTS (SELECT 1 FROM message_counts mc WHERE mc.chat_id = ?1 AND mc.author_id = s.id)
+         OR EXISTS (SELECT 1 FROM leaves l WHERE l.chat_id = ?1 AND l.user_id = s.id))
+     LIMIT ?2`,
+  )
+    .bind(chatId, BOT_CHECKS_PER_BUILD)
+    .all<{ id: number }>();
+  if (unknown.results.length === 0) return;
+  const checked = await Promise.all(
+    unknown.results.map(async ({ id }) => [id, await memberStatus(env, chatId, id)] as const),
+  );
+  const updates = checked
+    .filter(([, m]) => m !== null)
+    .map(([id, m]) => env.DB.prepare(`UPDATE senders SET is_bot = ?2 WHERE id = ?1 AND is_bot IS NULL`).bind(id, m!.isBot ? 1 : 0));
+  if (updates.length > 0) await env.DB.batch(updates);
+}
 
 /** Остання модель у пам'яті воркера: поки вона свіжа, не читаємо й не розбираємо кеш з бази. */
 const memo = new Map<number, { builtAt: number; model: Model }>();
@@ -188,7 +216,8 @@ async function loadModel(env: Env, chatId: number): Promise<Model> {
     }
   }
 
-  const [msgs, reacts, senders, topicDays, topics, leaves, fires, earned] = await env.DB.batch([
+  await markBots(env, chatId);
+  const [msgs, reacts, senders, topicDays, topics, leaves, fires, earned, botRows] = await env.DB.batch([
     env.DB.prepare(`SELECT day, author_id, cnt FROM day_messages WHERE chat_id = ?1 AND cnt > 0`).bind(chatId),
     env.DB.prepare(`SELECT day, author_id, reaction, cnt FROM day_reactions WHERE chat_id = ?1 AND cnt > 0`).bind(chatId),
     env.DB.prepare(
@@ -202,28 +231,35 @@ async function loadModel(env: Env, chatId: number): Promise<Model> {
     ).bind(chatId),
     env.DB.prepare(`SELECT author_id, reactor_id, first_date FROM fire_pairs WHERE chat_id = ?1`).bind(chatId),
     env.DB.prepare(`SELECT user_id, award, date FROM awards WHERE chat_id = ?1`).bind(chatId),
+    env.DB.prepare(`SELECT id FROM senders WHERE is_bot = 1`),
   ]);
+  // Боти не рахуються ніде: ні їхні повідомлення, ні реакції на них, ні нагороди.
+  const bots = new Set((botRows.results as Array<{ id: number }>).map((b) => b.id));
+  const people = <T>(rows: T[], ...ids: Array<(r: T) => number>) =>
+    bots.size === 0 ? rows : rows.filter((r) => ids.every((id) => !bots.has(id(r))));
+  const msgRows = people(msgs.results as DayMessageRow[], (r) => r.author_id);
   const names: Record<string, string> = {};
-  for (const s of senders.results as Array<{ id: number; name: string }>) names[s.id] = s.name;
-  const leaveRows = leaves.results as LeaveRow[];
+  for (const s of senders.results as Array<{ id: number; name: string }>) if (!bots.has(s.id)) names[s.id] = s.name;
+  const leaveRows = people(leaves.results as LeaveRow[], (r) => r.user_id);
   // Хто вийшов, міг нічого не написати: ім'я беремо з таблиці senders.
   for (const l of leaveRows) if (l.name && !names[l.user_id]) names[l.user_id] = l.name;
 
   const model = buildModel(
-    msgs.results as DayMessageRow[],
-    reacts.results as DayReactionRow[],
+    msgRows,
+    people(reacts.results as DayReactionRow[], (r) => r.author_id),
     names,
     today,
-    topicDays.results as DayTopicRow[],
+    people(topicDays.results as DayTopicRow[], (r) => r.author_id),
     topics.results as TopicRow[],
   );
 
   // Нагороди: хто щойно виконав умову — записуємо; отримані раніше лишаються назавжди.
-  const have = (earned.results as Array<{ user_id: number; award: AwardId; date: number }>).map(
+  const have = people(earned.results as Array<{ user_id: number; award: AwardId; date: number }>, (e) => e.user_id).map(
     (e): Earned => [e.user_id, e.award, e.date],
   );
   const owned = new Set(have.map(([id, award]) => `${award}:${id}`));
-  const newAwards = currentAwards(msgs.results as DayMessageRow[], leaveRows, fires.results as FireRow[], today).filter(
+  const fireRows = people(fires.results as FireRow[], (r) => r.author_id, (r) => r.reactor_id);
+  const newAwards = currentAwards(msgRows, leaveRows, fireRows, today).filter(
     ([id, award]) => !owned.has(`${award}:${id}`),
   );
   if (newAwards.length > 0) {
@@ -292,6 +328,8 @@ interface ImportBody {
   topics?: Array<[number, string, number | null]>;
   /** [id учасника, unix-дата] — хто сам вийшов з групи; може бракувати */
   leaves?: Array<[number, number]>;
+  /** [id, ім'я] — боти, яких розпізнав розбір експорту; може бракувати */
+  bots?: Array<[number, string]>;
   /** [id автора, id того, хто поставив 🔥, unix-дата] — з «останніх реакцій» в експорті; може бракувати */
   fires?: Array<[number, number, number]>;
 }
@@ -299,6 +337,7 @@ interface ImportBody {
 const MAX_IMPORT_TOPICS = 500;
 const MAX_IMPORT_LEAVES = 5000;
 const MAX_IMPORT_FIRES = 20000;
+const MAX_IMPORT_BOTS = 100;
 const isOptInt = (v: unknown) => v === undefined || v === null || isInt(v);
 
 function validImport(b: unknown): b is ImportBody {
@@ -309,6 +348,7 @@ function validImport(b: unknown): b is ImportBody {
   if (body.topics !== undefined && (!Array.isArray(body.topics) || body.topics.length > MAX_IMPORT_TOPICS)) return false;
   if (body.leaves !== undefined && (!Array.isArray(body.leaves) || body.leaves.length > MAX_IMPORT_LEAVES)) return false;
   if (body.fires !== undefined && (!Array.isArray(body.fires) || body.fires.length > MAX_IMPORT_FIRES)) return false;
+  if (body.bots !== undefined && (!Array.isArray(body.bots) || body.bots.length > MAX_IMPORT_BOTS)) return false;
   if (body.messages.length > MAX_IMPORT_MESSAGES || body.reactions.length > MAX_IMPORT_MESSAGES * 20) return false;
   if (body.senders.length > MAX_IMPORT_MESSAGES) return false;
   return (
@@ -320,7 +360,8 @@ function validImport(b: unknown): b is ImportBody {
     body.senders.every((s) => Array.isArray(s) && isInt(s[0]) && isText(s[1], 200)) &&
     (body.topics ?? []).every((t) => Array.isArray(t) && isInt(t[0]) && isText(t[1], 128) && isOptInt(t[2])) &&
     (body.leaves ?? []).every((l) => Array.isArray(l) && isInt(l[0]) && isInt(l[1])) &&
-    (body.fires ?? []).every((f) => Array.isArray(f) && isInt(f[0]) && isInt(f[1]) && isInt(f[2]))
+    (body.fires ?? []).every((f) => Array.isArray(f) && isInt(f[0]) && isInt(f[1]) && isInt(f[2])) &&
+    (body.bots ?? []).every((b) => Array.isArray(b) && isInt(b[0]) && b[0] > 0 && isText(b[1], 200))
   );
 }
 
@@ -342,6 +383,14 @@ async function importChunk(request: Request, env: Env, chatId: number): Promise<
          SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), NULL, 0 FROM json_each(?1)`,
       )
       .bind(JSON.stringify(body.senders)),
+    // Ботів, яких розпізнав розбір експорту, позначаємо одразу; тих, кого бот бачив наживо як людей, не чіпаємо.
+    db
+      .prepare(
+        `INSERT INTO senders (id, name, username, updated_at, is_bot)
+         SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), NULL, 0, 1 FROM json_each(?1) WHERE true
+         ON CONFLICT (id) DO UPDATE SET is_bot = 1 WHERE senders.is_bot IS NULL`,
+      )
+      .bind(JSON.stringify(body.bots ?? [])),
     // Назви тем з експорту не перезаписують назви, які бот бачив сам: вони свіжіші.
     db
       .prepare(

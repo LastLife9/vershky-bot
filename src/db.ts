@@ -9,12 +9,13 @@ export interface Sender {
 
 function upsertSender(db: D1Database, sender: Sender, date: number): D1PreparedStatement {
   // Пише в базу лише тоді, коли ім'я змінилося: економить ліміт записів D1.
+  // Наживо бот бачить лише людей і канали (повідомлень інших ботів Telegram йому не надсилає), тож is_bot = 0.
   return db
     .prepare(
-      `INSERT INTO senders (id, name, username, updated_at) VALUES (?1, ?2, ?3, ?4)
+      `INSERT INTO senders (id, name, username, updated_at, is_bot) VALUES (?1, ?2, ?3, ?4, 0)
        ON CONFLICT (id) DO UPDATE SET
-         name = excluded.name, username = excluded.username, updated_at = excluded.updated_at
-       WHERE senders.name IS NOT excluded.name OR senders.username IS NOT excluded.username`,
+         name = excluded.name, username = excluded.username, updated_at = excluded.updated_at, is_bot = 0
+       WHERE senders.name IS NOT excluded.name OR senders.username IS NOT excluded.username OR senders.is_bot IS NOT 0`,
     )
     .bind(sender.id, sender.name, sender.username ?? null, date);
 }
@@ -278,14 +279,14 @@ export async function loadChatStats(db: D1Database, chatId: number): Promise<Cha
       .prepare(
         `SELECT mc.author_id AS id, mc.cnt AS cnt, s.name AS name
          FROM message_counts mc LEFT JOIN senders s ON s.id = mc.author_id
-         WHERE mc.chat_id = ?1 AND mc.cnt > 0`,
+         WHERE mc.chat_id = ?1 AND mc.cnt > 0 AND s.is_bot IS NOT 1`,
       )
       .bind(chatId),
     db
       .prepare(
         `SELECT rc.author_id AS id, rc.reaction AS reaction, rc.cnt AS cnt, s.name AS name
          FROM reaction_counts rc LEFT JOIN senders s ON s.id = rc.author_id
-         WHERE rc.chat_id = ?1 AND rc.cnt > 0`,
+         WHERE rc.chat_id = ?1 AND rc.cnt > 0 AND s.is_bot IS NOT 1`,
       )
       .bind(chatId),
     db.prepare(`SELECT date FROM messages WHERE chat_id = ?1 ORDER BY message_id LIMIT 1`).bind(chatId),

@@ -274,7 +274,7 @@ button.kv:active:not(:disabled){transform:none;opacity:.6}
 .loader.hit .cg{animation:cream-hit var(--hit) ease-out}
 /* У темній темі чашка стоїть у теплому світлі, а не на чорному, і трохи приглушена (струмінь — так само, щоб не було шва). */
 [data-theme=dark] .loader::before{content:"";position:absolute;z-index:-1;left:-55%;right:-55%;top:-30%;bottom:-35%;background:radial-gradient(closest-side,rgba(255,176,105,.17),rgba(255,176,105,.07) 55%,rgba(255,176,105,0))}
-[data-theme=dark] .loader .cupi,[data-theme=dark] .loader .cg,[data-theme=dark] .loader .stc,[data-theme=dark] .loader .sth{filter:brightness(.86) saturate(.92)}
+[data-theme=dark] .loader .cupi{filter:brightness(.86) saturate(.92)}
 /* Чашка їде збоку, гальмує й хитається вперед-назад; стає рівно до того, як у неї влучає струмінь. */
 @keyframes cup-in{
  0%{transform:translateX(calc(-50vw - 80%)) rotate(-3deg);animation-timing-function:cubic-bezier(.2,.6,.35,1)}

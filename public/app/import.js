@@ -90,7 +90,8 @@ function forumTopics(messages) {
  * Повертає { error } або підсумок експорту:
  * { title, from, to, minId, maxId, messages: [[id, дата, автор, альбом, тема]], reactions: [[id, реакція, кількість]],
  *   senders: Map(id → ім'я), authors: [[ім'я, повідомлень]], topics: [[тема, назва, колір або null]], posts, reactionsTotal,
- *   leaves: [[хто сам вийшов, дата]], fires: [[автор, хто поставив 🔥, дата]] }
+ *   leaves: [[хто сам вийшов, дата]], fires: [[автор, хто поставив 🔥, дата]], bots: [[id, ім'я]] }
+ * Повідомлення ботів пропускаються.
  */
 export function parseExport(data, groupId) {
   const { chat, title } = findChat(data, groupId);
@@ -107,6 +108,16 @@ export function parseExport(data, groupId) {
   let prev = null;
   let reactionsTotal = 0;
 
+  // Боти: позначки в експорті немає, але повідомлення з кнопками від себе надсилає лише бот
+  // (повідомлення через інлайн-бота мають via_bot, переслані — forwarded_from).
+  const bots = new Map();
+  for (const m of chat.messages) {
+    if (m?.type !== "message" || !Array.isArray(m.inline_bot_buttons) || m.inline_bot_buttons.length === 0) continue;
+    if (m.via_bot || m.forwarded_from) continue;
+    const id = authorId(m.from_id);
+    if (id !== null && id > 0) bots.set(id, (typeof m.from === "string" && m.from.trim()) || "Бот");
+  }
+
   for (const m of chat.messages) {
     // Хтось сам вийшов з групи: в експорті це remove_members, де виключений — сам автор дії
     // (коли видаляє адмін, автор дії — адмін). Для нагороди «Лівнути з бесіди».
@@ -114,7 +125,7 @@ export function parseExport(data, groupId) {
         m.members.length === 1 && typeof m.actor === "string" && m.members[0] === m.actor) {
       const user = authorId(m.actor_id);
       const date = Number(m.date_unixtime) || Math.floor(Date.parse(m.date) / 1000);
-      if (user !== null && user > 0 && Number.isSafeInteger(date)) {
+      if (user !== null && user > 0 && !bots.has(user) && Number.isSafeInteger(date)) {
         leaves.push([user, date]);
         leavers.set(user, m.actor.trim() || "Видалений акаунт");
       }
@@ -123,7 +134,7 @@ export function parseExport(data, groupId) {
     if (m?.type !== "message" || !Number.isSafeInteger(m.id)) continue;
     const author = authorId(m.from_id);
     const date = Number(m.date_unixtime) || Math.floor(Date.parse(m.date) / 1000);
-    if (author === null || !Number.isSafeInteger(date)) continue;
+    if (author === null || bots.has(author) || !Number.isSafeInteger(date)) continue;
     senders.set(author, (typeof m.from === "string" && m.from.trim()) || "Видалений акаунт");
 
     // В експорті немає media_group_id: альбом — це кілька медіа від одного автора з однаковим часом.
@@ -149,7 +160,7 @@ export function parseExport(data, groupId) {
       if (key === "🔥" && author > 0 && Array.isArray(r.recent)) {
         for (const x of r.recent) {
           const reactor = authorId(x?.from_id);
-          if (reactor === null || reactor <= 0 || reactor === author) continue;
+          if (reactor === null || reactor <= 0 || reactor === author || bots.has(reactor)) continue;
           const when = Number(x.date_unixtime) || Math.floor(Date.parse(x.date) / 1000) || date;
           const pair = `${author}:${reactor}`;
           const old = fires.get(pair);
@@ -181,10 +192,11 @@ export function parseExport(data, groupId) {
     leaves,
     leavers,
     fires: [...fires.values()],
+    bots: [...bots].map(([id, name]) => [id, name.slice(0, 200)]),
   };
 }
 
-/** Ділить підсумок на запити до /api/import. Альбом не розривається між частинами; теми, виходи й вогники — у першій частині. */
+/** Ділить підсумок на запити до /api/import. Альбом не розривається між частинами; теми, виходи, вогники й боти — у першій частині. */
 export function* chunks(parsed, size = 400) {
   const reactionsById = new Map();
   for (const r of parsed.reactions) {
@@ -205,10 +217,11 @@ export function* chunks(parsed, size = 400) {
       messages,
       reactions: messages.flatMap((m) => reactionsById.get(m[0]) ?? []),
       senders,
-      // Теми, виходи й вогники потрібні базі один раз: надсилаємо їх лише з першою частиною.
+      // Теми, виходи, вогники й боти потрібні базі один раз: надсилаємо їх лише з першою частиною.
       topics: first ? (parsed.topics ?? []).slice(0, 500) : [],
       leaves: first ? (parsed.leaves ?? []).slice(0, 5000) : [],
       fires: first ? (parsed.fires ?? []).slice(0, 20000) : [],
+      bots: first ? (parsed.bots ?? []).slice(0, 100) : [],
     };
     i = end;
   }

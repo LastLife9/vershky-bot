@@ -18,7 +18,8 @@ const ALICE = { id: 1, is_bot: false, first_name: "Олена" }; // власн�
 const BOB = { id: 2, is_bot: false, first_name: "Андрій" }; // учасник
 const CAROL = { id: 3, is_bot: false, first_name: "Марія" }; // учасниця
 const GUEST = { id: 99, is_bot: false, first_name: "Гість" }; // не в групі
-const STATUSES = { 1: "creator", 2: "member", 3: "member" };
+const STATUSES = { 1: "creator", 2: "member", 3: "member", 50: "member", 51: "member" };
+const BOTS = new Set(["50", "51", "52"]); // боти в групі: getChatMember повертає user.is_bot
 
 const now = Math.floor(Date.now() / 1000);
 const DAY = 86400;
@@ -44,8 +45,9 @@ const telegram = createServer((req, res) => {
     res.statusCode = 401;
     return res.end(JSON.stringify({ ok: false, error_code: 401 }));
   }
-  const status = STATUSES[url.searchParams.get("user_id")] ?? "left";
-  res.end(JSON.stringify({ ok: true, result: { status, user: { id: Number(url.searchParams.get("user_id")) } } }));
+  const uid = url.searchParams.get("user_id");
+  const status = STATUSES[uid] ?? "left";
+  res.end(JSON.stringify({ ok: true, result: { status, user: { id: Number(uid), is_bot: BOTS.has(uid) } } }));
 });
 await new Promise((r) => telegram.listen(8790, "127.0.0.1", r));
 
@@ -198,6 +200,19 @@ check("власна реакція не рахується, ❤️ = ❤", JSON.
 check("анонімний адмін = група", parsed.messages[3][2] === GROUP.id, JSON.stringify(parsed.messages[3]));
 check("експорт іншого чату не приймається", parseExport({ ...EXPORT, id: 5 }, GROUP.id).error === "wrong_chat");
 check("повний експорт (chats.list) теж читається", parseExport({ chats: { list: [{ id: 7, name: "інший", messages: [] }, EXPORT] } }, GROUP.id).posts === 5);
+const buttons = [[{ type: "callback", text: "👍" }]];
+const bp = parseExport({ ...EXPORT, messages: [
+  msg(20, 40, "user50", "Цитатник", { inline_bot_buttons: buttons, reactions: [{ type: "emoji", count: 2, emoji: "🔥", recent: [{ from: "Олена", from_id: "user1" }] }] }),
+  msg(21, 40, "user50", "Цитатник"),
+  msg(22, 40, "user2", "Андрій", { inline_bot_buttons: buttons, forwarded_from: "Цитатник" }),
+  msg(23, 40, "user3", "Марія", { inline_bot_buttons: buttons, via_bot: "@gamebot" }),
+] }, GROUP.id);
+check(
+  "бот у експорті (кнопки від себе) пропущений з реакціями й вогниками; переслане і через інлайн-бота — ні",
+  JSON.stringify(bp.bots) === '[[50,"Цитатник"]]' && JSON.stringify(bp.messages.map((m) => m[0])) === "[22,23]" &&
+    bp.reactions.length === 0 && bp.fires.length === 0 && [...chunks(bp)][0].bots.length === 1,
+  JSON.stringify({ bots: bp.bots, messages: bp.messages, fires: bp.fires }),
+);
 const parts = [...chunks(parsed, 2)];
 check("альбом не розривається між частинами", parts.every((p) => new Set(p.messages.map((m) => m[3]).filter(Boolean)).size <= 1) && parts.flatMap((p) => p.messages).length === 6, JSON.stringify(parts.map((p) => p.messages.map((m) => m[0]))));
 
@@ -377,6 +392,35 @@ check(
   JSON.stringify((s?.awards?.left ?? []).map((h) => h[1])) === JSON.stringify(["Новенька", "Тихий", "Марія"]),
   JSON.stringify(s?.awards?.left),
 );
+
+// ---------- Боти ----------
+console.log("Боти");
+const before = (await stats(ALICE))?.periods;
+const BOT_EXPORT = {
+  name: "Тестова група",
+  type: "private_supergroup",
+  id: 1000000001,
+  messages: [
+    msg(700, 2, "user50", "Цитатник", { inline_bot_buttons: buttons, reactions: [{ type: "emoji", count: 3, emoji: "😂" }] }),
+    msg(701, 2, "user50", "Цитатник"),
+    msg(702, 2, "user51", "Тихий бот", { reactions: [{ type: "emoji", count: 2, emoji: "🔥", recent: [{ from: "Олена", from_id: "user1" }, { from: "Андрій", from_id: "user2" }] }] }),
+  ],
+};
+const botChunk = [...chunks(parseExport(BOT_EXPORT, GROUP.id))][0];
+r = await call("/api/import", ALICE, { method: "POST", body: { ...botChunk, bots: [[0, "x"]] } });
+check("неправильний бот — 400", r.status === 400, r.text);
+r = await call("/api/import", ALICE, { method: "POST", body: botChunk });
+check("імпорт з ботами: записано лише повідомлення бота без кнопок", r.status === 200 && r.json?.added === 1, r.text);
+await message(GROUP, { id: 52, is_bot: true, first_name: "Живий бот" }, 980, now - 20);
+s = await stats(ALICE);
+const ids = (p) => (p?.group?.rating ?? []).map((x) => x[0]);
+check(
+  "боти не рахуються: повідомлень і реакцій стільки ж, у рейтингу їх немає",
+  ["week", "all"].every((k) => s?.periods?.[k]?.group?.msgs === before?.[k]?.group?.msgs && s.periods[k].group.reacts === before[k].group.reacts) &&
+    ["week", "all"].every((k) => ![50, 51, 52].some((id) => ids(s.periods[k]).includes(id))),
+  JSON.stringify({ before: pick(before?.all?.group), after: pick(s?.periods?.all?.group), rating: s?.periods?.all?.group?.rating }),
+);
+check("бот не отримує нагород", ![50, 51, 52].some((id) => Object.values(s?.awards ?? {}).some((list) => list.some((h) => h[0] === id))), JSON.stringify(s?.awards));
 
 // ---------- Перехід у супергрупу ----------
 console.log("Перехід звичайної групи в супергрупу");

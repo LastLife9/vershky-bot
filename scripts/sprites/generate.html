@@ -42,6 +42,7 @@ const MATS = {
   8: { alb: [0.845, 0.712, 0.589], spec: 0.55, gloss: 50, wrap: 0.45, sss: [0.8, 0.36, 0.1] }, // вершки шапки (рівна грань — колір шапки)
   9: { alb: [0.8, 0.8, 0.8], spec: 0, gloss: 1, wrap: 0, sss: [0, 0, 0] }, // фон, на який падає тінь (сам не малюється)
   10: { alb: [0.33, 0.105, 0.03], spec: 1.35, gloss: 90, wrap: 0.12, sss: [0.16, 0.03, 0.0] }, // молочний шоколад логотипа
+  11: { alb: [0.845, 0.712, 0.589], spec: 0.55, gloss: 50, wrap: 0.45, sss: [0.8, 0.36, 0.1] }, // вершки заставки: колір і глянець — як у шапки
 };
 /** Насиченість кольору поверх освітлення: 1 — як є. */
 const SAT = 1.14;
@@ -229,7 +230,8 @@ function streamDist(x, y, z, A, B, r0, r1, head, T = null, w = 0) {
     px = qx; py = qy; pz = qz;
   }
   const r = mix(r0, r1, smoothstep(0.5, 1, bs));
-  let d = best - r * (1 + 0.13 * (1 - smoothstep(0.36, 0.8, bs)) * cos(7 * atan2(z - bz, x - bx)));
+  // Рідкий струмінь — гладкий, як краплі в шапці (без рубчиків).
+  let d = best - r;
   if (head) d = smin(d, hypot(x - B[0], y - B[1], z - B[2]) - hr, 0.03);
   return d;
 }
@@ -402,7 +404,7 @@ function whipScene(p, cherryOn = false, hit = null, pour = null) {
           c = smin(c, e, 0.02);
         }
       }
-      if (c < d) { d = smin(d, c, 0.02); M = 1; }
+      if (c < d) { d = smin(d, c, 0.02); M = 11; }
       if (cherryOn) {
         if (dc < d) { d = dc; M = mc; }
       }
@@ -873,11 +875,11 @@ const SPRITES = {
   hero: { size: 512, cam: DOLLOP_CAM, make: () => dollopScene(0, true) },
   // Завантаження: порожня чашка, кадри наливання (вершки й кава, з тінню на чашку), вишня і її тінь на вершках.
   cup: { size: CUP, cam: CUP_CAM, make: () => whipScene(-1) },
-  pour: { size: CUP, frames: POUR.frames, cols: 8, crop: POUR_CROP, cam: CUP_CAM, make: (phi) => pourScene(pourT(phi), POUR_AY), layer: { mats: [1, 5], base: whipScene(-1), shadow: 0.6, tint: [92, 42, 12] }, note: pourNote },
+  pour: { size: CUP, frames: POUR.frames, cols: 8, crop: POUR_CROP, cam: CUP_CAM, make: (phi) => pourScene(pourT(phi), POUR_AY), layer: { mats: [11, 5], base: whipScene(-1), shadow: 0.6, tint: [92, 42, 12] }, note: pourNote },
   drop: { size: CUP, crop: cupCrop(170, 22, 278, 134), cam: CUP_CAM, make: () => whipScene(1, true), layer: { mats: [2, 3], base: whipScene(1), mode: 'color' } },
   'drop-shadow': { size: CUP, crop: cupCrop(170, 22, 278, 134), cam: CUP_CAM, make: () => whipScene(1, true), layer: { mats: [2, 3], base: whipScene(1), mode: 'shadow', shadow: 0.55, tint: [150, 70, 22] } },
   // Удар вишні: кадри вершків і кави разом із вишнею й бризками (з тінню на чашку) — заміняють останній кадр pour.
-  splash: { size: CUP, frames: 30, cols: 10, crop: cupCrop(112, 18, 336, 273), cam: CUP_CAM, make: (t) => whipScene(1, true, t), layer: { mats: [1, 2, 3, 5], base: whipScene(-1), shadow: 0.6, tint: [92, 42, 12] } },
+  splash: { size: CUP, frames: 30, cols: 10, crop: cupCrop(112, 18, 336, 273), cam: CUP_CAM, make: (t) => whipScene(1, true, t), layer: { mats: [11, 2, 3, 5], base: whipScene(-1), shadow: 0.6, tint: [92, 42, 12] } },
   // Частинки для сторіс.
   berry: { size: 160, cam: { eye: [0, 0.25, 2.4], target: [0, 0.12, 0], fov: 30 }, make: () => berryScene(0.06) },
   sprinkles: { size: 96, frames: 5, cam: { eye: [0, 0, 2.2], target: [0, 0, 0], fov: 30 }, make: (t, f) => sprinkleScene((0.55 - f * 0.7) / PI, f) },

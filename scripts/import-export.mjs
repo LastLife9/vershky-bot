@@ -143,6 +143,9 @@ if (flag("--dry-run") || todo + topicFixes === 0) process.exit(0);
     d1(`
 INSERT OR IGNORE INTO senders (id, name, username, updated_at)
   SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), NULL, 0 FROM json_each(${lit(JSON.stringify(leaverNames))});
+INSERT INTO senders (id, name, username, updated_at, is_bot)
+  SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), NULL, 0, 1 FROM json_each(${lit(JSON.stringify(parsed.bots ?? []))}) WHERE true
+  ON CONFLICT (id) DO UPDATE SET is_bot = 1 WHERE senders.is_bot IS NULL;
 INSERT OR IGNORE INTO leaves (chat_id, user_id, date)
   SELECT ${groupId}, json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(${lit(JSON.stringify(parsed.leaves ?? []))});
 INSERT INTO fire_pairs (chat_id, author_id, reactor_id, first_date)
@@ -157,7 +160,7 @@ DELETE FROM stats_cache WHERE chat_id = ${groupId};
     d1(`INSERT INTO import_usage (day, rows) VALUES ('${new Date().toISOString().slice(0, 10)}', ${written}) ON CONFLICT (day) DO UPDATE SET rows = rows + excluded.rows;`);
     used += written;
   }
-  console.log(`Виходи з групи: ${parsed.leaves?.length ?? 0}, пар 🔥: ${parsed.fires?.length ?? 0} · записано рядків: ${written}`);
+  console.log(`Виходи з групи: ${parsed.leaves?.length ?? 0}, пар 🔥: ${parsed.fires?.length ?? 0}, ботів: ${parsed.bots?.length ?? 0} · записано рядків: ${written}`);
 }
 
 // Частини, де нема чого робити, пропускаємо; решту складаємо у файли по ~MESSAGES_PER_FILE повідомлень.
